@@ -157,6 +157,7 @@ def test_real_classification_file_loads():
     assert len(all_sc) + skipped_all == 10030 and skipped_all == 121
     assert json.loads(open("configs/task_classification.json").read()).keys() >= {"libero_10"}
 
+
 @pytest.mark.parametrize("prefix", ["assets/", "", "LIBERO-plus/libero/libero/assets/"])
 def test_asset_pack_extracts_from_any_layout(tmp_path, prefix):
     import zipfile

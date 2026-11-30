@@ -7,6 +7,10 @@ export RQ_ENV="$RQ_ROOT/env"            # conda environment
 export RQ_SRC="$RQ_ROOT/src"            # lerobot and LIBERO-plus checkouts
 export RQ_OUT="$RQ_ROOT/outputs"        # rollouts, checkpoints, logs
 
+# HF token for authenticated downloads (faster rate limits).
+# Create the file once:  echo 'hf_...' > "$RQ_ROOT/.hf_token"
+[ -f "$RQ_ROOT/.hf_token" ] && export HF_TOKEN="$(cat "$RQ_ROOT/.hf_token")"
+
 # Keep every cache off the home directory.
 export HF_HOME="$RQ_ROOT/hf"
 export PIP_CACHE_DIR="$RQ_ROOT/cache/pip"

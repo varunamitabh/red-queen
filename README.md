@@ -3,15 +3,16 @@
 A co-evolving, gaming-resistant evaluation loop for a vision-language-action policy
 (SmolVLA on LIBERO / LIBERO-plus). Private work in progress. Nothing here is published.
 
-Design doc: https://claude.ai/artifact/4A39qR7LhubhgySRjw1nwN
-
 ## Status
 
 | Part | State |
 | --- | --- |
 | Core logic (`redqueen/`): stats, monitor scores, conformal alarm, adversary, sealed exam | Written, unit-tested locally |
-| HPC scripts (`scripts/hpc/`) | Written, **not yet run on the cluster** |
-| Rollout logging wrapper, validity gate, oracle | Not started (needs the simulator working first) |
+| HPC setup and smoke test | Working on the cluster: one offline SmolVLA episode in LIBERO-plus, 165 s at `n_action_steps=1` |
+| Sealed exam manifest (`configs/exam_manifest.json`) | Built, hash `1c1c2fe5…`; commit it before round 0 |
+| Calibration (`scripts/hpc/calibrate.sbatch`) | Ran: 0/20 at each of `n_action_steps` 10, 50, 1 (27 s, 16 s, 149 s per episode). 0/20 is under investigation, not a result |
+| Diagnostic job (`scripts/hpc/diagnose.sbatch`) | Written |
+| Rollout logging wrapper, validity gate, oracle | Not started |
 | Any result | None yet |
 
 ## Laptop
@@ -21,9 +22,8 @@ pip install -e ".[dev]"
 pytest -q
 ```
 
-## HPC, first time
+## Personal HPC Server Setup
 
-Home is nearly full (40G quota), so everything lives under `RQ_ROOT` on group or scratch storage.
 
 ```bash
 export RQ_ROOT=/path/outside/home/redqueen      # add this line to ~/.bashrc
@@ -34,7 +34,24 @@ sbatch --account=<acct> --partition=<gpu partition> --gpus=1 \
 ```
 
 The smoke job checks headless rendering, the GPU, and one offline SmolVLA episode, and
-prints how long it took. Paste its `slurm-rq-smoke-*.out` back before going further.
+prints how long it took.
+
+## Calibration
+
+```bash
+sbatch --account=<acct> --partition=<gpu partition> --gpus=1 \
+  --export=ALL,RQ_ROOT=$RQ_ROOT scripts/hpc/calibrate.sbatch
+```
+
+Runs the same 20 loop-pool variants at `n_action_steps` 10, 50 and 1 and prints
+`RESULT` lines with successes and seconds per episode. It never touches the sealed tiers.
+
+## Diagnosing the 0/20
+
+LIBERO-plus builds each instruction from the file name, so most variants carry a suffix
+such as `table 1` or `view 0 0 100 0 0 initstate 441` in the text the policy reads.
+`scripts/hpc/diagnose.sbatch` compares raw and cleaned instructions, and checks the
+easiest LIBERO-Object variants as a sanity control.
 
 ## Sealed exam
 

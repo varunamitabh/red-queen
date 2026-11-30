@@ -27,6 +27,8 @@ pip install -e "$RQ_SRC/lerobot[dataset,transformers-dep,scipy-dep,smolvla,train
   "robosuite==1.4.1" "bddl==1.0.1" easydict "mujoco>=3.0.0,<3.9.0" wand scikit-image gym \
   "robomimic==0.2.0" "hydra-core>=1.2,<1.4" hf-egl-probe einops thop "matplotlib>=3.5.3" \
   "cloudpickle>=2.0.0" "future>=0.18.2" "gymnasium>=0.29.0" opencv-python
+pip install --no-deps -e "$RQ_SRC/LIBERO-plus"
+pip uninstall -y hf-libero || true      # in case an older env has it; `import libero` must hit the fork
 pip install -e ".[dev]"                 # this repo
 
 # Write LIBERO's config so its first import never asks a question on a compute node.

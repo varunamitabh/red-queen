@@ -13,3 +13,4 @@ cache/
 libero_config/
 versions.txt
 .hf_token
+.DS_Store

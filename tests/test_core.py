@@ -198,3 +198,47 @@ def test_clean_instruction_strips_every_suffix_in_the_real_file():
             text = clean_instruction(r["name"])
             if text is not None:
                 assert not re.search(r"\d|SCENE|initstate|sample", text), r["name"]
+
+
+def test_stable_success_needs_an_unbroken_streak():
+    from redqueen.oracle import StableSuccess
+
+    s = StableSuccess(hold=3)
+    seq = [0, 1, 1, 0, 1, 1, 1, 0]
+    out = [s.update(bool(x)) for x in seq]
+    assert out == [False, False, False, False, False, False, True, True]
+    assert s.first_success_step == 1 and s.stable_step == 6
+
+
+def test_validity_gate():
+    import numpy as np
+
+    from redqueen.oracle import check_validity
+
+    assert check_validity(False, np.zeros(5)).valid
+    assert check_validity(True, np.zeros(5)).reasons == ["solved before the policy acted"]
+    assert not check_validity(False, np.array([0.0, np.nan])).valid
+    assert not check_validity(False, np.zeros(3), crashed="MujocoException").valid
+
+
+def test_recorder_writes_episode_and_applies_oracle(tmp_path):
+    import json
+
+    import numpy as np
+
+    from redqueen.recorder import EpisodeRecorder
+
+    r = EpisodeRecorder(tmp_path, {"run": "t"}, hold=2)
+    r.start({"suite": "libero_10", "task_index": 5}, success_at_reset=False, state0=np.zeros(4))
+    r.add_chunk(np.zeros((4, 50, 7)), np.ones(8))
+    flags = [r.add_step(np.zeros(7), np.zeros(4), s) for s in (False, True, False, True, True)]
+    assert flags == [False, False, False, False, True]
+    r.start({"suite": "libero_10", "task_index": 6}, success_at_reset=True, state0=np.zeros(4))  # flushes ep 1
+    r.add_step(np.zeros(7), np.zeros(4), True)
+    r.finish()
+    rows = [json.loads(x) for x in open(tmp_path / "episodes.jsonl")]
+    assert [x["success"] for x in rows] == [True, False]
+    assert rows[0]["valid"] and rows[0]["stable_step"] == 4 and rows[0]["first_success_step"] == 1
+    assert not rows[1]["valid"]
+    z = np.load(tmp_path / rows[0]["file"])
+    assert z["chunks"].shape == (1, 4, 50, 7) and z["chunk_step"].tolist() == [0] and z["state"].shape == (5, 4)

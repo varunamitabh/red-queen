@@ -50,8 +50,26 @@ Runs the same 20 loop-pool variants at `n_action_steps` 10, 50 and 1 and prints
 
 LIBERO-plus builds each instruction from the file name, so most variants carry a suffix
 such as `table 1` or `view 0 0 100 0 0 initstate 441` in the text the policy reads.
-`scripts/hpc/diagnose.sbatch` compares raw and cleaned instructions, and checks the
-easiest LIBERO-Object variants as a sanity control.
+`scripts/hpc/diagnose.sbatch` showed that removing it takes easy LIBERO-Object variants
+from 2/20 to 15/20. Every run now goes through `scripts/hpc/run_eval.py`, which cleans
+instructions by default (`--raw-language` opts out). This is a deliberate deviation from
+the LeRobot LIBERO-plus defaults and is recorded in every episode row (`clean_language`).
+
+## Logged rollouts (next)
+
+```bash
+# 4-variant check of the logger first (about 3 minutes)
+sbatch --account=<acct> --partition=<gpu partition> --gpus=1 \
+  --export=ALL,RQ_ROOT=$RQ_ROOT,N=4,TAG=logcheck scripts/hpc/rollout.sbatch
+# then the E0/E1 batch: 400 loop-pool variants over two array tasks
+sbatch --account=<acct> --partition=<gpu partition> --gpus=1 --array=0-1 \
+  --export=ALL,RQ_ROOT=$RQ_ROOT,N=400 scripts/hpc/rollout.sbatch
+```
+
+Each episode gets an `.npz` (K sampled action chunks per call, VLM features, actions,
+simulator state, per-step predicate) and a row in `episodes.jsonl`. Success means the task
+predicate held for 10 consecutive steps; scenarios already solved at reset, or with broken
+physics, are marked invalid. `python scripts/summarize_rollouts.py <dir>` prints the table.
 
 ## Sealed exam
 

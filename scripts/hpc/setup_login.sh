@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time setup. Run on the LOGIN node (it has internet), from the repo root:
-#   export RQ_ROOT=/path/outside/home/redqueen && bash scripts/hpc/setup_login.sh
+#   export RQ_ROOT=/path/to/project/storage/redqueen && bash scripts/hpc/setup_login.sh
 set -euo pipefail
 source scripts/hpc/env.sh
 mkdir -p "$RQ_SRC" "$RQ_OUT" "$HF_HOME" "$PIP_CACHE_DIR" "$CONDA_PKGS_DIRS" "$LIBERO_CONFIG_PATH"

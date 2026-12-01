@@ -1,7 +1,7 @@
 """Runtime failure scores computed from the policy's own outputs.
 
 Nothing here is ever used as a training signal for the policy. These scores only
-rank scenarios and raise alarms; see the anti-gaming table in the design doc.
+rank scenarios and raise alarms; see the anti-gaming table in docs/DESIGN.md.
 """
 from __future__ import annotations
 

@@ -1,90 +1,153 @@
-# Red Queen (working name)
+# Red Queen
 
-A co-evolving, gaming-resistant evaluation loop for a vision-language-action policy
-(SmolVLA on LIBERO / LIBERO-plus). Private work in progress. Nothing here is published.
+An evaluation loop for robot policies that is built so the score can only go up if the robot actually gets better.
 
-## Status
+> Status: in active development. The evaluator half is built and tested; the first large experiment (E1) is running on a GPU cluster now. No headline results yet. See [where things stand](#where-things-stand).
+
+## The idea in plain terms
+
+Robot "foundation models" are now judged on public benchmarks. On the most popular one for table-top manipulation, LIBERO, the best models score 97 to 98%. Move the objects a little or reword the instruction, though, and the same models have been reported to drop close to 0%. The benchmark score stopped measuring skill once models could be tuned against a fixed test.
+
+Red Queen treats evaluation as something that has to keep moving, like the Red Queen in *Through the Looking-Glass* who runs just to stay in place. Each round of the loop does five things:
+
+1. Probe: an adversary searches over changes to the scene (object layout, lighting, robot start pose, instruction wording) for cases where the robot fails.
+2. Sense: a monitor reads the policy's own outputs and tries to predict a failure before the episode ends.
+3. Diagnose: failures are grouped by what was changed and how hard the change was.
+4. Learn: the policy is fine-tuned on data from the places where it failed.
+5. Certify: the new policy takes a sealed exam: a fixed set of scenarios chosen and hashed before the first round, which the adversary and the training never see.
+
+The project's main claim, once there is data for it, will be a comparison: does data chosen by the loop improve the robot more than the same amount of data chosen at random? The sealed exam answers that, with confidence intervals.
+
+```mermaid
+flowchart LR
+    A[Adversary<br/>picks hard scenarios] --> R[Rollouts<br/>policy + simulator]
+    R --> O[Oracle<br/>ground-truth success]
+    R --> M[Monitor<br/>predicts failure early]
+    O --> F[Failure map]
+    M --> F
+    F --> L[Learner<br/>fine-tunes the policy]
+    L --> A
+    L -. finished policy only .-> X[(Sealed exam<br/>tiers A, B, C)]
+```
+
+The dashed arrow is the only way into the sealed exam, and nothing comes back out of it into the loop.
+
+## Why this is hard to game
+
+Any number that a system can push up without getting better will eventually be pushed up that way. So every metric in this repo comes with the cheapest way to inflate it and a check that would catch that. A few examples:
+
+| How the number could be faked | The check |
+| --- | --- |
+| Failed episodes run until the time limit, so "a lot of time has passed" predicts failure without knowing anything about the robot. | Every failure detector is compared against a detector that only sees the clock, and scored again at matched elapsed time. |
+| An adversary paid for failures learns to hide the object or put it out of reach. | A validity gate throws out unsolvable scenarios, and the adversary is only rewarded for valid failures. |
+| Training on what the adversary found, then testing on the same scenarios. | Three sealed exam tiers that are disjoint by scenario, by difficulty level and by perturbation family. Its hash was committed to git before round 0. |
+| LIBERO counts a task as solved on the first frame the goal is true, so knocking an object through the goal region counts. | "Stable success": the goal has to hold for 10 steps in a row. |
+| Training the policy to lower its own failure score teaches it to look confident. | The monitor never enters a training loss. It only decides where to collect data. |
+
+The full table, and the three deliberate cheats the project will plant to prove these checks work, are in [docs/DESIGN.md](docs/DESIGN.md#anti-gaming-design).
+
+## Setup
+
+| | |
+| --- | --- |
+| Policy | [SmolVLA](https://huggingface.co/HuggingFaceVLA/smolvla_libero), a 450M-parameter vision-language-action model, LIBERO checkpoint |
+| Simulator | [LIBERO-plus](https://github.com/sylvestf/LIBERO-plus): 10,030 perturbed variants of the LIBERO tasks across 7 perturbation families, each with a difficulty level |
+| Framework | [LeRobot](https://github.com/huggingface/lerobot) for evaluation and fine-tuning, wrapped rather than forked |
+| Compute | One 24 GB GPU per job on a SLURM cluster; the core logic and tests run on a laptop |
+| Cost | No paid services. All models, data and code are public. |
+
+## Where things stand
 
 | Part | State |
 | --- | --- |
-| Core logic (`redqueen/`): stats, monitor scores, conformal alarm, adversary, sealed exam | Written, unit-tested locally |
-| HPC setup and smoke test | Working on the cluster: one offline SmolVLA episode in LIBERO-plus, 165 s at `n_action_steps=1` |
-| Sealed exam manifest (`configs/exam_manifest.json`) | Built, hash `1c1c2fe5…`; commit it before round 0 |
-| Calibration (`scripts/hpc/calibrate.sbatch`) | Ran: 0/20 at each of `n_action_steps` 10, 50, 1 (27 s, 16 s, 149 s per episode). 0/20 is under investigation, not a result |
-| Diagnostic job (`scripts/hpc/diagnose.sbatch`) | Written |
-| Rollout logging wrapper, validity gate, oracle | Not started |
-| Any result | None yet |
+| Core library: statistics, monitor scores, conformal alarm, adversary, sealed exam | Done, 21 unit tests passing |
+| Cluster environment and offline smoke test | Done. One SmolVLA episode in LIBERO-plus runs end to end on a compute node with no internet. |
+| Sealed exam | Built and committed: tiers A/B/C of 300/247/300 scenarios, 150 for validation, 665 for the loop. SHA-256 `1c1c2fe5…` |
+| Rollout logging, stable-success oracle, validity gate | Done, with a log checker that verifies each run |
+| E1: can the policy's own outputs predict failure? | Running now on 400 loop-pool scenarios |
+| E0 (reproduce published numbers), E2 (adversary vs random) | Next |
+| E3 (fine-tuning rounds), E4 (planted cheats) | Planned |
 
-## Laptop
+### Findings so far
+
+The first calibration run scored 0 out of 20 on LIBERO-10 variants, at every re-planning rate tried. Before treating that as a result, a diagnostic job looked for a setup bug, and found one.
+
+LIBERO-plus builds each task's instruction from its file name, so for most variants the robot is told something like *"turn on the stove and put the moka pot on it table 1"* or *"... view 0 0 100 0 0 initstate 441"*. Removing that suffix changed the outcome a lot:
+
+| Run (20 episodes each) | Success | 95% interval |
+| --- | --- | --- |
+| Easy LIBERO-Object variants, instruction as shipped | 2/20 | 3% to 30% |
+| Same variants, suffix removed | 15/20 | 53% to 89% |
+| LIBERO-10 long-horizon variants, suffix removed | 4/20 | 8% to 42% |
+
+Every run now cleans instructions by default. This departs from the LeRobot LIBERO-plus defaults, so each logged episode records whether cleaning was on. Twenty episodes per arm is small, so treat these as a direction rather than a measurement. Details are in [docs/RESULTS.md](docs/RESULTS.md).
+
+## Repository layout
+
+```
+redqueen/            the library (pure numpy except lerobot_hooks.py)
+  scenarios.py       scenarios and cells read from LIBERO-plus metadata
+  exam.py            sealed exam builder, hash, leak guard, query ledger
+  adversary.py       Thompson-sampling adversary and the uniform baseline
+  oracle.py          stable success and the validity gate
+  recorder.py        per-episode logs (.npz) and the episodes.jsonl index
+  lerobot_hooks.py   in-process patches to LeRobot for logging and K-sample chunks
+  monitor.py         failure scores, naive vs time-matched AUROC
+  scores.py          per-step score series from a logged episode
+  conformal.py       alarm threshold with a false-alarm guarantee, lead time
+  stats.py           Wilson intervals, McNemar, AUROC, bootstrap lift
+  language.py        instruction cleaning for LIBERO-plus
+  assets.py          LIBERO-plus asset pack extraction
+configs/             sealed exam manifest + hash, LIBERO-plus task metadata
+scripts/             analysis and sampling tools that run anywhere
+scripts/hpc/         cluster setup and SLURM job scripts
+tests/               unit tests (no simulator needed)
+docs/                design, implementation notes, results log
+```
+
+## Running it
+
+On a laptop, the library and tests need only Python 3.10+ and numpy:
 
 ```bash
 pip install -e ".[dev]"
 pytest -q
 ```
 
-## Personal HPC Server Setup
-
-
-```bash
-export RQ_ROOT=/path/outside/home/redqueen      # add this line to ~/.bashrc
-bash scripts/hpc/setup_login.sh                 # login node: conda env, lerobot, LIBERO-plus
-bash scripts/hpc/download.sh                    # login node: checkpoint, backbone, assets
-sbatch --account=<acct> --partition=<gpu partition> --gpus=1 \
-  --export=ALL,RQ_ROOT=$RQ_ROOT scripts/hpc/smoke.sbatch
-```
-
-The smoke job checks headless rendering, the GPU, and one offline SmolVLA episode, and
-prints how long it took.
-
-## Calibration
+The simulator needs Linux and a GPU. On a SLURM cluster, pick a storage directory outside your home folder (the environment, weights and caches take tens of GB), then run the setup once on a login node with internet access:
 
 ```bash
-sbatch --account=<acct> --partition=<gpu partition> --gpus=1 \
-  --export=ALL,RQ_ROOT=$RQ_ROOT scripts/hpc/calibrate.sbatch
+export RQ_ROOT=/path/to/project/storage/redqueen
+bash scripts/hpc/setup_login.sh     # conda env, LeRobot, LIBERO-plus
+bash scripts/hpc/download.sh        # policy checkpoint, backbone, simulator assets
 ```
 
-Runs the same 20 loop-pool variants at `n_action_steps` 10, 50 and 1 and prints
-`RESULT` lines with successes and seconds per episode. It never touches the sealed tiers.
-
-## Diagnosing the 0/20
-
-LIBERO-plus builds each instruction from the file name, so most variants carry a suffix
-such as `table 1` or `view 0 0 100 0 0 initstate 441` in the text the policy reads.
-`scripts/hpc/diagnose.sbatch` showed that removing it takes easy LIBERO-Object variants
-from 2/20 to 15/20. Every run now goes through `scripts/hpc/run_eval.py`, which cleans
-instructions by default (`--raw-language` opts out). This is a deliberate deviation from
-the LeRobot LIBERO-plus defaults and is recorded in every episode row (`clean_language`).
-
-## Logged rollouts (next)
+Jobs then run fully offline on compute nodes. Add your own account and partition flags:
 
 ```bash
-# 4-variant check of the logger first (about 3 minutes)
-sbatch --account=<acct> --partition=<gpu partition> --gpus=1 \
-  --export=ALL,RQ_ROOT=$RQ_ROOT,N=4,TAG=logcheck scripts/hpc/rollout.sbatch
-# then the E0/E1 batch: 400 loop-pool variants over two array tasks
-sbatch --account=<acct> --partition=<gpu partition> --gpus=1 --array=0-1 \
-  --export=ALL,RQ_ROOT=$RQ_ROOT,N=400 scripts/hpc/rollout.sbatch
+# smoke test: rendering, GPU, one episode
+sbatch --gpus=1 --export=ALL,RQ_ROOT=$RQ_ROOT scripts/hpc/smoke.sbatch
+
+# logged rollouts: 400 loop-pool scenarios split over two array tasks
+sbatch --gpus=1 --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,N=400 scripts/hpc/rollout.sbatch
 ```
 
-`python scripts/analyze_monitor.py <dir>` is E1: naive vs time-matched AUROC for each
-score, against a timestep-only baseline. The baseline is normalized by the suite's step
-limit, so it scores near 1.0 naively (failed episodes run longer) and 0.5 time-matched by
-construction. A score that beats it naively but not time-matched has learned the clock.
+To analyse a finished run:
 
-`python scripts/check_logs.py <dir>` verifies a run's logs before trusting them:
-K chunks per call, chunks that actually differ, features captured, state per step.
+```bash
+python scripts/check_logs.py <run dir>          # are the logs complete?
+python scripts/summarize_rollouts.py <run dir>  # success by family and level
+python scripts/analyze_monitor.py <run dir>     # E1: monitor AUROC vs the clock-only baseline
+```
 
-Each episode gets an `.npz` (K sampled action chunks per call, VLM features, actions,
-simulator state, per-step predicate) and a row in `episodes.jsonl`. Success means the task
-predicate held for 10 consecutive steps; scenarios already solved at reset, or with broken
-physics, are marked invalid. `python scripts/summarize_rollouts.py <dir>` prints the table.
+[docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) explains every script and the episode log format.
 
-## Sealed exam
+## Documentation
 
-`python scripts/build_exam.py` writes `configs/exam_manifest.json` and its SHA-256.
-Run it once, commit both files, and never rebuild after round 0 starts.
-With the defaults (LIBERO-10, level 5 held out) it gives tiers A/B/C of 300/247/300
-variants, 150 for validation and 665 in the loop pool.
+- [docs/DESIGN.md](docs/DESIGN.md): the reasoning behind the project, the anti-gaming table, the five experiments and the plan.
+- [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md): how the code is organised, what each part does, and where it differs from the design.
+- [docs/RESULTS.md](docs/RESULTS.md): a dated log of every run and what it showed.
 
-`configs/task_classification.json` is copied unchanged from
-sylvestf/LIBERO-plus at commit 4976dc3.
+## Credits
+
+Built on [LeRobot](https://github.com/huggingface/lerobot), [SmolVLA](https://huggingface.co/HuggingFaceVLA/smolvla_libero), [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) and [LIBERO-plus](https://github.com/sylvestf/LIBERO-plus). `configs/task_classification.json` is copied unchanged from LIBERO-plus at commit `4976dc3`. Related work that shaped the design is listed in [docs/DESIGN.md](docs/DESIGN.md#related-work).

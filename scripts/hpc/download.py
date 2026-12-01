@@ -11,7 +11,7 @@ from huggingface_hub import hf_hub_download, snapshot_download
 
 p = argparse.ArgumentParser()
 p.add_argument("--policy", default="HuggingFaceVLA/smolvla_libero")
-p.add_argument("--with-train-data", action="store_true", help="also fetch the fine-tuning datasets (week 2, large)")
+p.add_argument("--with-train-data", action="store_true", help="also fetch the fine-tuning datasets (large)")
 a = p.parse_args()
 
 policy_dir = snapshot_download(a.policy)

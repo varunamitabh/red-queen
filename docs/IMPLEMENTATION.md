@@ -1,0 +1,228 @@
+# Implementation
+
+How the code is organised, what each part does, and where the build differs from [DESIGN.md](DESIGN.md). This page is kept up to date as parts are added.
+
+## Contents
+
+1. [How a run flows through the code](#how-a-run-flows-through-the-code)
+2. [The library](#the-library)
+3. [Scripts](#scripts)
+4. [Episode log format](#episode-log-format)
+5. [Evaluation protocol](#evaluation-protocol)
+6. [Cluster environment](#cluster-environment)
+7. [Tests](#tests)
+8. [Differences from the design](#differences-from-the-design)
+9. [Not built yet](#not-built-yet)
+
+## How a run flows through the code
+
+```mermaid
+flowchart TD
+    C[configs/task_classification.json<br/>LIBERO-plus metadata] --> B[scripts/build_exam.py]
+    B --> E[configs/exam_manifest.json<br/>+ SHA-256, built once]
+    E --> S[scripts/sample_ids.py<br/>loop pool or validation only]
+    S --> J[scripts/hpc/rollout.sbatch]
+    J --> R[scripts/hpc/run_eval.py]
+    R --> H[redqueen/lerobot_hooks.py<br/>patches LeRobot in-process]
+    H --> Rec[redqueen/recorder.py]
+    Rec --> L[(episodes/*.npz<br/>episodes.jsonl)]
+    L --> K[check_logs.py]
+    L --> Sum[summarize_rollouts.py]
+    L --> A[analyze_monitor.py: E1]
+```
+
+1. `build_exam.py` reads the LIBERO-plus task metadata and splits the scenarios into sealed exam tiers, a validation split and a loop pool. It writes the manifest and its hash once and refuses to overwrite them.
+2. `sample_ids.py` draws scenario indices from the loop pool or the validation split. It cannot reach the sealed tiers. Draws are spread round-robin over (family, level) cells so even a small sample covers every in-loop family, and they can be split into shards for SLURM job arrays.
+3. `rollout.sbatch` runs `run_eval.py` on one shard.
+4. `run_eval.py` applies the project's protocol to LeRobot's `lerobot-eval` in the same Python process: it cleans instructions, installs the logging hooks, forces settings the hooks depend on, then hands control to `lerobot-eval`.
+5. The hooks feed every step and every policy call to `EpisodeRecorder`, which applies the oracle and writes one compressed `.npz` per episode plus a row in `episodes.jsonl`.
+6. The analysis scripts read those files. They run on any machine with numpy; no simulator is needed.
+
+## The library
+
+Everything in `redqueen/` is plain numpy and unit-tested on a laptop, except `lerobot_hooks.py`, which imports LeRobot and runs only on the cluster.
+
+### Scenarios and the sealed exam
+
+`scenarios.py` loads LIBERO-plus's `task_classification.json`. In LIBERO-plus every registered task is already one perturbed variant, so a `Scenario` is identified by (suite, task id) and carries its perturbation family and difficulty level. A `Cell` is (suite, family, level). The metadata numbers tasks from 1, while LeRobot's `--env.task_ids` counts from 0; `Scenario.registry_index` does the conversion.
+
+`exam.py` builds the manifest:
+
+| Split | Contents | Size (LIBERO-10) |
+| --- | --- | --- |
+| Tier A | Held-out variants from cells the loop sees | 300 |
+| Tier B | Difficulty level 5 within in-loop families, which the loop never sees | 247 (all that exist) |
+| Tier C | Camera viewpoint and background texture families, which the loop never touches | 300 |
+| Validation | For choosing checkpoints, never for scoring | 150 |
+| Loop pool | Everything the adversary and the learner may use | 665 |
+
+Samples are drawn round-robin across cells so no single cell dominates a tier. The manifest is hashed with SHA-256 over its canonical JSON. `assert_no_leak` raises if any scenario the loop is about to use belongs to a sealed tier or falls outside the loop pool and validation split. `ExamLedger` is an append-only log of every time the exam is scored, so the number of exam queries can be reported.
+
+### Adversary
+
+`adversary.py` has two samplers with the same interface: `propose(n)` returns the next n scenarios, without replacement, and `update(key, valid, failed)` records an outcome.
+
+- `UniformSampler` picks each open cell with equal probability. It is the baseline for E2.
+- `ThompsonAdversary` keeps a Beta distribution per cell over the chance of a valid failure, samples from each, and picks the highest. An invalid scenario counts the same as a success, so the adversary gains nothing by drifting toward broken scenes and stops spending budget on them.
+
+### Oracle and validity gate
+
+`oracle.py` holds the ground truth, kept apart from anything the policy or monitor sees.
+
+- `StableSuccess` feeds on the raw goal predicate step by step and reports success only once the predicate has held for `hold` consecutive steps (10 by default). LIBERO's own check ends the episode on the first true frame, which rewards knocking an object through the goal region.
+- `check_validity` marks a scenario invalid if it was already solved before the policy acted, if the simulator state is non-finite or out of range, or if the simulator crashed. Invalid episodes are excluded from success rates and monitor metrics and score zero for the adversary.
+
+### Logging
+
+`recorder.py` (`EpisodeRecorder`) collects one episode at a time: the sampled action chunks and VLM features from each policy call, and the action, simulator state and raw predicate from each step. When the episode ends it applies the oracle and writes the files described in [Episode log format](#episode-log-format).
+
+`lerobot_hooks.py` connects the recorder to LeRobot by patching two classes in memory:
+
+- `LiberoEnv.reset` and `LiberoEnv.step` start an episode record, log each step, and replace LIBERO's first-frame success with stable success. The original flag is kept in `info["raw_success"]`.
+- SmolVLA's `VLAFlowMatching.sample_actions` draws K action chunks per call from K different noise samples in one batched forward pass. Sample 0 is executed, so the robot behaves exactly as in a normal rollout; all K go to the log for the disagreement score. A forward hook captures the mean-pooled VLM prefix features on the way.
+
+The hooks assume one environment at a time and synchronous environments. `run_eval.py` enforces both.
+
+### Monitor
+
+`monitor.py` and `scores.py` compute failure scores from the policy's own outputs only. None of them sees the reward, the goal predicate or the simulator state, and none is ever used as a training signal.
+
+| Score | What it measures |
+| --- | --- |
+| `disagreement` | Variance across the K chunks sampled for the same observation. High means the policy is unsure what to do. |
+| `inconsistency` | Mean distance between consecutive chunks on the steps both of them predicted. High means the plan keeps changing. |
+| `feature_drift` | Distance of the pooled VLM features from their value at the first call, relative to its size. |
+| `timestep` (baseline) | Elapsed steps divided by the suite's step limit. It knows nothing about the robot and exists to expose the fixed-horizon leak. |
+
+The policy is queried once every `n_action_steps` steps, so each call's score is held constant until the next call, which is what a monitor watching the robot would see. The alarm statistic at step t is the running maximum up to t, so it uses only the past.
+
+Two ways of scoring a detector are implemented side by side:
+
+- `episode_auroc` (naive): AUROC of each episode's final score. Failed episodes run to the time limit, so this rewards anything correlated with time.
+- `time_matched_auroc` (controlled): AUROC at a fixed step t, among episodes still running at t. Every episode compared has seen the same number of steps, so the timestep baseline scores exactly 0.5.
+
+The timestep baseline is divided by the suite's step limit, not by the episode's own length. Dividing by the episode's own length would end every episode at 1.0 and hide the leak the baseline is there to show.
+
+`conformal.py` sets the alarm threshold from successful calibration episodes using split conformal prediction, so a new successful episode raises a false alarm with probability at most alpha. It also defines lead time against the step where failure became irrecoverable, never against episode end.
+
+### Statistics
+
+`stats.py` holds what every results table uses: Wilson score intervals for rates, the exact McNemar test for paired comparisons on the same scenarios, AUROC with tie handling, and a bootstrap interval for adversary lift.
+
+### Helpers
+
+- `language.py`: `clean_instruction` removes the file-name suffix LIBERO-plus leaves in most instructions (for example `table 1` or `view 0 0 100 0 0 initstate 441`). Variants in the language family take their text from the task definition and are left alone.
+- `assets.py`: extracts the LIBERO-plus asset pack wherever its folders sit inside the zip, with a path-traversal check and a sentinel file to confirm success.
+
+## Scripts
+
+### Analysis and sampling (run anywhere)
+
+| Script | Purpose |
+| --- | --- |
+| `scripts/build_exam.py` | Builds the sealed exam manifest and its hash. Run once, before round 0. |
+| `scripts/sample_ids.py` | Prints 0-based task indices for `--env.task_ids` from the loop pool or validation split. Supports cell-balanced draws, shards, and filters by family and level. `--table` prints names instead. |
+| `scripts/check_logs.py` | Checks that a run's logs carry what the monitor needs: K chunks per call that actually differ, VLM features for every call, and a simulator state for every step. Exits non-zero on any problem. |
+| `scripts/summarize_rollouts.py` | Success among valid episodes, by family and level, with Wilson intervals. Also counts episodes that touched success without holding it, and invalid episodes by reason. |
+| `scripts/analyze_monitor.py` | E1. Naive and time-matched AUROC for every score and the timestep baseline, plus the conformal alarm's catch rate and false alarms. |
+
+### Cluster (`scripts/hpc/`)
+
+| Script | Purpose |
+| --- | --- |
+| `env.sh` | Sourced by every shell and job. Points the environment, source checkouts, outputs and all caches at `$RQ_ROOT`, and switches Hugging Face to offline mode inside jobs. |
+| `setup_login.sh` | One-time setup on a login node: conda environment, LeRobot, LIBERO-plus at a pinned commit, LIBERO's config file, and a record of installed versions. |
+| `download.sh`, `download.py` | Downloads the policy checkpoint, its VLM backbone and the LIBERO-plus assets for offline use. `--with-train-data` also fetches the fine-tuning datasets. |
+| `render_check.py` | Confirms MuJoCo renders headless and PyTorch sees the GPU. |
+| `smoke.sbatch` | Rendering check (EGL, falling back to OSMesa), asset check, and one full offline episode with its wall time. |
+| `calibrate.sbatch` | The same 20 loop-pool variants at several re-planning rates, for seconds per episode and baseline success. |
+| `diagnose.sbatch` | The instruction-suffix diagnostic described in [RESULTS.md](RESULTS.md). |
+| `rollout.sbatch` | Logged rollouts over a SLURM job array. Settings by environment variable: `SPLIT`, `N`, `SEED`, `NAS` (n_action_steps), `K` (chunks per call), `TAG`. Each shard writes to its own directory and never overwrites an earlier run. |
+| `run_eval.py` | `lerobot-eval` with the project's protocol applied in-process (see below). |
+| `summarize_eval.py` | One line per LeRobot `eval_info.json`: successes, interval, seconds per episode, failed task indices. |
+
+## Episode log format
+
+Each episode writes `episodes/<suite>_<task>_<n>.npz`:
+
+| Array | Shape | Type | Contents |
+| --- | --- | --- | --- |
+| `chunks` | (calls, K, horizon, action dim) | float16 | K sampled action chunks per policy call, in the policy's normalised action space |
+| `chunk_step` | (calls,) | int32 | Environment step at which each call was made |
+| `features` | (calls, F) | float16 | Mean-pooled VLM prefix features per call (empty if not captured) |
+| `actions` | (T, 7) | float32 | Actions sent to the simulator |
+| `state` | (T, S) | float32 | Flattened simulator state after each step |
+| `raw_success` | (T,) | bool | Goal predicate at each step |
+
+and appends one JSON row to `episodes.jsonl` with:
+
+- run settings: `run_tag`, `k_samples`, `stable_steps`, `clean_language`, and the full LeRobot argument string;
+- the scenario: `suite`, `task_index`, `task_name`, `instruction`, `init_state_id`;
+- the outcome: `steps`, `n_calls`, `success` (stable), `first_success_step`, `stable_step`, `valid`, `invalid_reasons`, `wall_s`.
+
+## Evaluation protocol
+
+These settings apply to every logged run unless a flag changes them.
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Instructions | Cleaned of file-name suffixes (`--raw-language` turns this off) | The suffixes alone took easy variants from 15/20 to 2/20. Recorded per episode as `clean_language`. |
+| Success | Stable for 10 consecutive steps (`--stable-steps`) | Prevents one-frame successes from counting. |
+| Chunks per call, K | 4 (`--k-samples`) | Enough spread for the disagreement score at a modest cost. |
+| `n_action_steps` | 10 | Actions executed from each 50-step chunk before the policy is asked again. Calibration measured 10, 50 and 1. |
+| Environments | One at a time, synchronous | Required for the in-process hooks to see every step. |
+| Suite | LIBERO-10 | The main suite in the design. |
+| Policy | `HuggingFaceVLA/smolvla_libero` | Round-0 checkpoint. |
+
+## Cluster environment
+
+All paths derive from one variable, `RQ_ROOT`, which should sit on project or scratch storage: the conda environment, model weights and caches need tens of GB. `env.sh` refuses a path inside `$HOME` for that reason.
+
+| Path | Contents |
+| --- | --- |
+| `$RQ_ROOT/env` | conda environment (Python 3.12) |
+| `$RQ_ROOT/src` | LeRobot and LIBERO-plus checkouts |
+| `$RQ_ROOT/hf` | Hugging Face cache (models, datasets) |
+| `$RQ_ROOT/outputs` | rollouts, logs, later checkpoints |
+| `$RQ_ROOT/cache` | pip, conda, torch and other caches |
+
+A Hugging Face token is optional. If `$RQ_ROOT/.hf_token` exists, `env.sh` exports it for faster downloads; the file is git-ignored.
+
+**Dependency note.** LeRobot's `libero` extra pulls `hf-libero`, which pins `robosuite==1.4.0` and conflicts with the `robosuite==1.4.1` that LIBERO-plus needs. `setup_login.sh` therefore skips that extra, installs the pieces it would have provided, installs LIBERO-plus without dependencies, and removes `hf-libero` if present so `import libero` resolves to LIBERO-plus.
+
+## Tests
+
+`pytest -q` runs 21 tests in under a second, with no simulator or GPU. They cover:
+
+- statistics against known values (Wilson, McNemar, AUROC with ties);
+- the monitor scores, and that the timestep cheat looks perfect naively and scores chance when time-matched;
+- the conformal threshold's false-alarm rate;
+- the exam manifest: disjoint tiers, determinism, hashing, the leak guard and the ledger;
+- the adversary finding more failures than uniform sampling while ignoring invalid ones, and sampling without replacement;
+- loading the real LIBERO-plus metadata, and cleaning every suffix pattern that appears in it;
+- asset extraction from different zip layouts;
+- stable success, the validity gate, and the recorder writing a correct episode;
+- per-step score series, including episodes with no policy calls.
+
+## Differences from the design
+
+| Design | As built | Reason |
+| --- | --- | --- |
+| A scenario is (task, family, level, seed). | A scenario is one LIBERO-plus variant, (suite, task id). | In LIBERO-plus each registered task is already a single perturbed variant. Tier A is therefore held-out variants, not held-out seeds. |
+| Corrective data from the LIBERO-plus authors' upload. | `lerobot/libero_plus`. | LeRobot ships its own copy in the format the trainer reads. |
+| A separate `rollout.py` wrapper. | `scripts/hpc/run_eval.py` plus `redqueen/lerobot_hooks.py`. | Patching LeRobot in-process keeps its evaluation loop untouched and avoids a fork. |
+| Third monitor score: a trained probe on VLM features. | `feature_drift`, a training-free score on the same features. | The probe needs round-0 rollouts to train on. It follows E1. |
+| Results in Parquet. | `.npz` per episode plus a JSON-lines index. | No extra dependency, and every file is readable with numpy alone. |
+| Validity gate includes reachability and camera visibility. | Gate covers already-solved, non-finite or out-of-range physics, and crashes. | Reachability and visibility checks need segmentation renders; they are planned. |
+| LeRobot's evaluation defaults. | Instructions cleaned by default. | Found during calibration. See [RESULTS.md](RESULTS.md). |
+
+## Not built yet
+
+- Irrecoverable-failure rule from privileged state, needed for lead time.
+- Failure-phase labels (never reached, grasp missed, dropped, misplaced, idle).
+- Trained feature probe with a task-level split.
+- Adversary search runs on the cluster (the sampler itself is built and tested) and the E2 analysis.
+- Data selection: failure map to training-set manifest (`select.py`).
+- Fine-tuning jobs for the loop arm and the random twin.
+- Sealed exam runner job wired to `ExamLedger`.
+- The three planted cheats for E4 (`audit.py`).

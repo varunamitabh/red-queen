@@ -1,0 +1,57 @@
+# Results log
+
+A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
+
+## 2026-11-30: E1 launched
+
+**Run.** Logged rollouts on 400 loop-pool scenarios from LIBERO-10, split over two SLURM array tasks. Settings: `n_action_steps=10`, K=4 sampled chunks per policy call, stable success over 10 steps, instructions cleaned.
+
+**Question.** Can the policy's own outputs (chunk disagreement, temporal inconsistency, feature drift) tell a failing episode from a succeeding one, once the timestep leak is controlled for?
+
+**Status.** Running. Results will be added here with the output of `scripts/analyze_monitor.py`.
+
+Code added for this run: per-episode logging, the stable-success oracle, the validity gate, a log checker, and the E1 analysis with its timestep-only baseline.
+
+## 2026-11-13: Instruction suffixes explain the 0/20
+
+**Run.** `scripts/hpc/diagnose.sbatch`, three arms of 20 episodes each at `n_action_steps=10`.
+
+| Arm | Variants | Instructions | Success | 95% interval | Seconds per episode |
+| --- | --- | --- | --- | --- | --- |
+| `obj_raw` | LIBERO-Object, difficulty level 1 | As shipped | 2/20 | 3% to 30% | 18 |
+| `obj_clean` | Same 20 variants | Suffix removed | 15/20 | 53% to 89% | 13 |
+| `long_clean` | The 20 LIBERO-10 calibration variants | Suffix removed | 4/20 | 8% to 42% | 26 |
+
+**Why this run.** LIBERO-Object is the suite this checkpoint is strongest on, so near-zero success there would point to a setup problem rather than a weak policy.
+
+**Finding.** LIBERO-plus builds most instructions from the task's file name and leaves the perturbation suffix in, so the policy reads text like "... table 1" or "... view 0 0 100 0 0 initstate 441". On the same variants, removing the suffix raised success from 2/20 to 15/20. The long-horizon LIBERO-10 tasks stay much harder even with clean instructions.
+
+**What changed.** All runs now go through `scripts/hpc/run_eval.py`, which cleans instructions by default and records `clean_language` in every episode row. `--raw-language` restores the shipped text.
+
+**Caveat.** 20 episodes per arm. The direction is clear, but the size of the effect is not pinned down.
+
+## 2026-11-13: Calibration scores 0/20
+
+**Run.** `scripts/hpc/calibrate.sbatch`: the same 20 LIBERO-10 loop-pool variants at three re-planning rates, with instructions as shipped.
+
+| `n_action_steps` | Success | 95% interval | Seconds per episode |
+| --- | --- | --- | --- |
+| 10 | 0/20 | 0% to 16% | 27 |
+| 50 | 0/20 | 0% to 16% | 16 |
+| 1 | 0/20 | 0% to 16% | 149 |
+
+**Finding.** Zero successes at every setting was treated as a likely bug, not a result, and led to the diagnostic above. The timings were kept: re-planning every step costs about five to nine times more than re-planning every 10 or 50 steps.
+
+## 2026-11-13: Sealed exam built
+
+`scripts/build_exam.py` with LIBERO-10, difficulty level 5 held out, seed 0.
+
+| Tier A | Tier B | Tier C | Validation | Loop pool |
+| --- | --- | --- | --- | --- |
+| 300 | 247 | 300 | 150 | 665 |
+
+SHA-256 of the manifest: `1c1c2fe55833abbeaf4d506dbb1abc87635fd55cd0ece849d0a7ef7f22c95e63`. The manifest and its hash were committed before any loop round and will not be rebuilt.
+
+## Smoke test
+
+`scripts/hpc/smoke.sbatch` ran one SmolVLA episode in LIBERO-plus on a GPU compute node with no internet access. End to end, including model loading, it took 165 s at `n_action_steps=1`. This confirmed headless rendering, the offline cache and the asset pack.

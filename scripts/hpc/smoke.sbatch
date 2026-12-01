@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Day-1 smoke test: rendering, GPU, and one SmolVLA episode in LIBERO-plus, fully offline.
+# Smoke test: rendering, GPU, and one SmolVLA episode in LIBERO-plus, fully offline.
 # Submit from the repo root, adding your own account/partition/GPU flags, e.g.
 #   sbatch --account=<acct> --partition=<gpu partition> --gpus=1 --export=ALL,RQ_ROOT=$RQ_ROOT scripts/hpc/smoke.sbatch
 #SBATCH --job-name=rq-smoke

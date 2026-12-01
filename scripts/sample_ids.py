@@ -44,11 +44,14 @@ if a.families:
     eligible = [s for s in eligible if s.family in a.families]
 cells = by_cell(eligible)
 rng = random.Random(a.seed)
+# Round-robin over cells, in a seeded random cell order: with sorted cells a small
+# sample would only ever reach the alphabetically first families.
 queues = []
 for c in sorted(cells):
     q = sorted(cells[c])
     rng.shuffle(q)
     queues.append(q)
+rng.shuffle(queues)
 if a.n_all:
     a.n = sum(len(q) for q in queues)
 picked = []

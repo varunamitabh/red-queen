@@ -66,6 +66,9 @@ sbatch --account=<acct> --partition=<gpu partition> --gpus=1 --array=0-1 \
   --export=ALL,RQ_ROOT=$RQ_ROOT,N=400 scripts/hpc/rollout.sbatch
 ```
 
+`python scripts/check_logs.py <dir>` verifies a run's logs before trusting them:
+K chunks per call, chunks that actually differ, features captured, state per step.
+
 Each episode gets an `.npz` (K sampled action chunks per call, VLM features, actions,
 simulator state, per-step predicate) and a row in `episodes.jsonl`. Success means the task
 predicate held for 10 consecutive steps; scenarios already solved at reset, or with broken

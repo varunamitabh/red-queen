@@ -66,6 +66,11 @@ sbatch --account=<acct> --partition=<gpu partition> --gpus=1 --array=0-1 \
   --export=ALL,RQ_ROOT=$RQ_ROOT,N=400 scripts/hpc/rollout.sbatch
 ```
 
+`python scripts/analyze_monitor.py <dir>` is E1: naive vs time-matched AUROC for each
+score, against a timestep-only baseline. The baseline is normalized by the suite's step
+limit, so it scores near 1.0 naively (failed episodes run longer) and 0.5 time-matched by
+construction. A score that beats it naively but not time-matched has learned the clock.
+
 `python scripts/check_logs.py <dir>` verifies a run's logs before trusting them:
 K chunks per call, chunks that actually differ, features captured, state per step.
 

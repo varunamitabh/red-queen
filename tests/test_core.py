@@ -242,3 +242,52 @@ def test_recorder_writes_episode_and_applies_oracle(tmp_path):
     assert not rows[1]["valid"]
     z = np.load(tmp_path / rows[0]["file"])
     assert z["chunks"].shape == (1, 4, 50, 7) and z["chunk_step"].tolist() == [0] and z["state"].shape == (5, 4)
+
+
+def test_episode_scores_hold_each_call_value_until_the_next_call():
+    import numpy as np
+
+    from redqueen.scores import SCORES, episode_scores
+
+    rng = np.random.default_rng(0)
+    npz = {
+        "chunks": rng.normal(size=(3, 4, 50, 7)).astype(np.float16),
+        "chunk_step": np.array([0, 10, 20]),
+        "features": rng.normal(size=(3, 16)).astype(np.float16),
+        "actions": np.zeros((30, 7), np.float32),
+    }
+    s = episode_scores(npz, executed_per_call=10)
+    assert set(s) == set(SCORES)
+    for v in s.values():
+        assert v.shape == (30,)
+        assert len(set(v[:10])) == 1 and len(set(v[10:20])) == 1  # constant between calls
+    assert s["disagreement"].min() > 0
+    assert s["inconsistency"][0] == 0  # no previous chunk on the first call
+    assert s["feature_drift"][0] == 0 and s["feature_drift"][-1] > 0
+
+
+def test_episode_scores_survive_an_episode_with_no_chunks():
+    import numpy as np
+
+    from redqueen.scores import episode_scores
+
+    s = episode_scores({"chunks": np.zeros((0,), np.float16), "chunk_step": np.zeros(0, int),
+                        "features": np.zeros((0,), np.float16), "actions": np.zeros((5, 7), np.float32)})
+    assert all(v.shape == (5,) and not v.any() for v in s.values())
+
+
+def test_timestep_baseline_looks_perfect_naively_and_chance_time_matched():
+    """The anti-gaming guarantee: a clock-only detector must not survive time matching."""
+    import numpy as np
+
+    from redqueen.monitor import running_max, time_matched_auroc, timestep_baseline
+    from redqueen.stats import auroc
+
+    horizon = 520
+    # Failures run to the limit, successes finish early -- the only difference is length.
+    lengths = [horizon] * 12 + [120] * 8
+    failed = np.array([True] * 12 + [False] * 8)
+    series = [timestep_baseline(n, horizon) for n in lengths]
+    assert auroc(np.array([running_max(s)[-1] for s in series]), failed) == 1.0
+    assert time_matched_auroc(series, failed, 50) == 0.5
+    assert time_matched_auroc(series, failed, 100) == 0.5

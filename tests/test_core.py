@@ -378,35 +378,32 @@ def test_adversary_does_not_chase_cells_the_validity_gate_rejects():
     assert all(s.failures == 0 for c, s in adv.stats.items() if c.family == "impossible")
 
 
-def _fake_libero_env(self_reset: bool, succeed_from: int = 5):
+def _fake_libero_env(self_reset: bool, script):
     """A stand-in for lerobot's LiberoEnv carrying LIBERO's own termination semantics.
 
-    LIBERO folds the task predicate into the `done` its simulator returns, and LiberoEnv.step
-    terminates on `done or check_success()`. With self_reset it also resets itself there, as
-    the revision in lerobot#4152 does.
+    `script` is consumed one value per evaluation of the goal predicate, because evaluating a
+    multi-step LIBERO goal is not free of consequence: a patch that evaluates it a second time
+    desynchronises the episode the same way it would misreport real progress. LIBERO reports
+    the frame the predicate holds as `done`, and with self_reset the env also resets itself
+    there, as the revision in lerobot#4152 does.
     """
 
     class Inner:  # stands in for LiberoEnv._env, the LIBERO/robosuite env
         def __init__(self):
-            self.t, self.resets = 0, 0
-
-        def _predicate(self):
-            return self.t >= succeed_from
+            self.resets, self.steps, self.script = 0, 0, list(script)
 
         def check_success(self):
-            return self._predicate()
+            return self.script.pop(0) if self.script else False
 
         def get_sim_state(self):
             return np.zeros(4, np.float32)
 
         def step(self, action):
-            self.t += 1
-            # `done` comes from this private check, which hiding check_success cannot reach.
-            return None, 0.0, self._predicate(), {}
+            self.steps += 1
+            return None, 0.0, False, {}
 
         def reset(self):
             self.resets += 1
-            self.t = 0
 
     class FakeLiberoEnv:
         def __init__(self):
@@ -420,11 +417,12 @@ def _fake_libero_env(self_reset: bool, succeed_from: int = 5):
             return {}, {"is_success": False}
 
         def step(self, action):
-            _, reward, done, _ = self._env.step(action)
-            is_success = self._env.check_success()
-            if self_reset and (done or is_success):
+            _, reward, _, _ = self._env.step(action)
+            is_success = self._env.check_success()  # LiberoEnv's one evaluation per step
+            done = is_success  # LIBERO reports the frame the predicate holds as `done`
+            if self_reset and done:
                 self.reset()
-            return {}, reward, done or is_success, False, {"done": done, "is_success": is_success}
+            return {}, reward, done, False, {"done": done, "is_success": is_success}
 
     return FakeLiberoEnv
 
@@ -470,7 +468,9 @@ def test_hooks_let_a_success_hold_instead_of_ending_the_episode(tmp_path):
     success is unreachable rather than rare, which reads as a flat 0% instead of a bug."""
     from redqueen.recorder import EpisodeRecorder
 
-    env_cls = _fake_libero_env(self_reset=False, succeed_from=5)
+    # One value per predicate evaluation: reset takes the first, then four steps miss and
+    # three in a row hold. Re-evaluating the predicate per step would shift every index.
+    env_cls = _fake_libero_env(self_reset=False, script=[False] * 5 + [True] * 3)
     rec = EpisodeRecorder(tmp_path, {"run": "t"}, hold=3)
     with _hooks_on(env_cls, rec):
         env = env_cls()
@@ -496,7 +496,7 @@ def test_hooks_refuse_a_lerobot_revision_that_resets_inside_step(tmp_path):
     so it has to stop the run rather than quietly score every episode a failure."""
     from redqueen.recorder import EpisodeRecorder
 
-    env_cls = _fake_libero_env(self_reset=True, succeed_from=3)
+    env_cls = _fake_libero_env(self_reset=True, script=[False] * 2 + [True] * 5)
     rec = EpisodeRecorder(tmp_path, {"run": "t"}, hold=3)
     with _hooks_on(env_cls, rec):
         env = env_cls()

@@ -2,6 +2,18 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-02: Termination fix confirmed, predicate suppression backed out
+
+**Run.** `rollout.sbatch` with `N=20`: the same twenty LIBERO-10 variants `diagnose.sbatch` scored 4/20 on without the patches.
+
+**What came out.** All twenty episodes ran the full 520 steps, so nothing is cut short any more and the termination fix holds. No episode touched success at all, against 4/20 on these exact ids unhooked and about 22% of 170 episodes in the pre-fix E2 run.
+
+**Cause.** The same commit had also hidden `check_success` from `LiberoEnv.step` for the duration of each step, to stop a revision that resets on termination from doing so on a success frame. That is the only patch-side difference from the pre-fix run, though the two draw different scenarios; zero of twenty is unlikely against either rate (p about 0.012 against 4/20, 0.006 against 22%). The mechanism is not established: the patch still evaluated the predicate once per step, so call count alone does not explain it, and nothing here was read off LIBERO's source.
+
+**Fix.** Backed out. The patch reads `info["is_success"]` as `LiberoEnv` computed it and neither calls, skips nor suppresses an evaluation of its own. The reset guard is kept, and its never firing is what rules out the self-resetting revision on this cluster.
+
+**Next.** Rerun the same twenty ids. A non-zero `touched` restores the unhooked baseline; `touched` near 4 with no successes would be the first real measurement of whether these successes are transient.
+
 ## 2026-12-02: First E2 run discarded, the stable-success hold was unreachable
 
 **What happened.** `search.py` ran 4 of 10 rounds before being cancelled. Both arms scored a valid-failure rate of exactly 1.000, so `analyze_search.py` reported a lift of 1.00x with an interval of 1.00 to 1.00 — a saturated metric, not a null result. `summarize_rollouts.py` put 35 of the 170 episodes logged by then in "touched success but not stable", about 20%, which matches the 4/20 the unhooked `diagnose.sbatch` arm scored on the same pool.

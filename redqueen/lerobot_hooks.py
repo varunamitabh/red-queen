@@ -3,7 +3,9 @@
 * LiberoEnv.reset/step: stable-success oracle replaces LIBERO's first-frame success, and every
   step's action, simulator state and raw predicate go to the recorder. Holding a success for
   `hold` steps means the episode has to outlive the frame the predicate first fires on, which
-  LIBERO ends by reporting that frame as `done`; step() below is what keeps it alive.
+  LIBERO ends by reporting that frame as `done`; step() below is what keeps it alive. It leaves
+  the predicate itself alone: LiberoEnv evaluates it once per step, and the patch reads that
+  result instead of calling, skipping or suppressing any evaluation of its own.
 * VLAFlowMatching.sample_actions: each policy call draws K action chunks from K noise samples
   (one batched forward pass). Sample 0 is executed, so behaviour matches a normal rollout;
   all K are logged for the disagreement score. The VLM prefix features are captured on the way.
@@ -14,7 +16,6 @@ from __future__ import annotations
 
 import importlib
 import os
-from contextlib import contextmanager
 
 import numpy as np
 
@@ -35,28 +36,6 @@ def _sim_state(env) -> np.ndarray | None:
         return np.asarray(env._env.get_sim_state(), np.float32)
     except Exception:
         return None
-
-
-@contextmanager
-def _predicate_hidden(inner):
-    """Hides check_success() from LiberoEnv.step for the duration of one step.
-
-    LiberoEnv.step reads check_success() and folds it into the `terminated` it returns, and
-    some revisions reset themselves there (lerobot#4152). This patch recomputes `terminated`
-    anyway, so hiding the predicate matters for the reset: it keeps a revision that resets on
-    termination from doing so on a success frame. It does not cover LIBERO's own `done`, which
-    carries the predicate through a private check - step() handles that case separately.
-    """
-    missing = object()
-    prev = inner.__dict__.get("check_success", missing)
-    inner.check_success = lambda: False
-    try:
-        yield
-    finally:
-        if prev is missing:
-            del inner.check_success
-        else:
-            inner.check_success = prev
 
 
 _REC: list[EpisodeRecorder] = []
@@ -103,25 +82,26 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
         return obs, info
 
     def step(self, action):
-        # Bound before the predicate is hidden, so this still reaches the real one.
-        predicate = self._env.check_success
         self._rq_in_step = True
         try:
-            with _predicate_hidden(self._env):
-                obs, reward, terminated, truncated, info = orig_step(self, action)
+            obs, reward, terminated, truncated, info = orig_step(self, action)
         except Exception as e:
             _rec().finish(crashed=type(e).__name__)
             raise
         finally:
             self._rq_in_step = False
-        raw = bool(predicate())
+        # LiberoEnv.step evaluates LIBERO's predicate once per step and reports it here, so
+        # the flag is read rather than the predicate called again: evaluating it a second
+        # time, or stopping LiberoEnv from evaluating it at all, changed the measured rate
+        # from about 20% of episodes touching success to none of them.
+        raw = bool(info.get("is_success", False))
         stable = _rec().add_step(action, _sim_state(self), raw)
         info["raw_success"] = raw
         info["is_success"] = stable
-        # LIBERO folds the task predicate into `done` through its own private check, which
-        # hiding check_success does not reach, so a `done` that coincides with the predicate
-        # is that first success frame and must not end the episode - that is what made the
-        # hold unreachable. A `done` without the predicate is genuine termination.
+        # LIBERO reports the frame its predicate first holds as `done`, so a `done` that
+        # coincides with the predicate is that first success frame and must not end the
+        # episode - that is what made the hold unreachable. A `done` without the predicate
+        # is genuine termination.
         terminated = stable or (bool(info.get("done", False)) and not raw)
         return obs, (1.0 if stable else 0.0), terminated, truncated, info
 

@@ -66,6 +66,28 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
     LiberoEnv.reset, LiberoEnv.step = reset, step
 
     from lerobot.policies.smolvla.modeling_smolvla import VLAFlowMatching
+    from lerobot.policies.smolvla.smolvlm_with_expert import SmolVLMWithExpertModel
+
+    # sample_actions calls self.vlm_with_expert.forward(...) directly rather than calling the
+    # module, and register_forward_hook only fires on __call__ - a hook here captures nothing.
+    # Wrap forward itself. On the prefix prefill it is called with inputs_embeds=[prefix, None]
+    # and returns [prefix_out, None], which is the feature we want; the denoising steps come
+    # back as [None, suffix_out] and are skipped.
+    orig_vlm_forward = SmolVLMWithExpertModel.forward
+    captured: dict = {}
+
+    def vlm_forward(self, *a, **kw):
+        out = orig_vlm_forward(self, *a, **kw)
+        try:
+            embs = out[0]
+            if captured.get("want") and embs[0] is not None and embs[1] is None:
+                captured["f"] = embs[0][0].detach().float().mean(dim=0)
+                captured["want"] = False
+        except Exception:
+            pass
+        return out
+
+    SmolVLMWithExpertModel.forward = vlm_forward
 
     orig_sample = VLAFlowMatching.sample_actions
 
@@ -77,26 +99,20 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
             return out
         b, k = state.shape[0], k_samples
         rep = lambda x: x.repeat_interleave(k, dim=0)  # noqa: E731
-        captured = {}
-
-        def hook(_m, _inp, output):
-            try:
-                embs = output[0]
-                if "f" not in captured and embs[0] is not None and embs[1] is None:
-                    captured["f"] = embs[0][0].float().mean(dim=0)
-            except Exception:
-                pass
-
-        h = self.vlm_with_expert.register_forward_hook(hook)
-        try:
-            out = orig_sample(self, [rep(i) for i in images], [rep(m) for m in img_masks],
-                              rep(lang_tokens), rep(lang_masks), rep(state), noise=None, **kwargs)
-        finally:
-            h.remove()
+        captured.clear()
+        captured["want"] = True
+        out = orig_sample(self, [rep(i) for i in images], [rep(m) for m in img_masks],
+                          rep(lang_tokens), rep(lang_masks), rep(state), noise=None, **kwargs)
         out = out.reshape(b, k, *out.shape[1:])
         dim = getattr(getattr(self.config, "action_feature", None), "shape", (7,))[0]
         feat = captured.get("f")
-        rec.add_chunk(_np(out[0, :, :, :dim]), None if feat is None else feat.cpu().numpy())
+        if feat is None:
+            # A silent hole in the log is worse than a dead job: one of the three monitor scores
+            # would be identically zero and nothing downstream would say why.
+            raise RuntimeError(
+                "no VLM prefix features captured on the first policy call: SmolVLA's internals "
+                "moved, so redqueen/lerobot_hooks.py needs updating before this run is worth keeping")
+        rec.add_chunk(_np(out[0, :, :, :dim]), feat.cpu().numpy())
         return out[:, 0]
 
     VLAFlowMatching.sample_actions = sample_actions

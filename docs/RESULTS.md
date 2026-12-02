@@ -2,6 +2,16 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-01: First E1 batch discarded, feature logging was silently empty
+
+**What happened.** `scripts/check_logs.py` on the first shard reported complete action chunks (52 calls, K=4, chunks that differ) but `features (0,)` on every episode, so the run was stopped rather than analysed.
+
+**Cause.** The capture used `register_forward_hook` on the policy's `vlm_with_expert` module. SmolVLA's `sample_actions` calls `self.vlm_with_expert.forward(...)` directly instead of calling the module, and a forward hook only fires through `__call__`. The hook could never run; this was never a partial failure.
+
+**Fix.** `redqueen/lerobot_hooks.py` now wraps `SmolVLMWithExpertModel.forward` itself and keeps the prefix pass, which is the call that arrives with `inputs_embeds=[prefix, None]`. If the first policy call of a run still captures nothing, the run now raises instead of continuing: a monitor score that is identically zero for hours is worse than a job that dies in seconds.
+
+**Kept.** The two chunk-based scores were logged correctly, and the timings match the calibration run (520 steps, 0/5 success on these LIBERO-10 variants). Nothing from this batch is used as a result.
+
 ## 2026-11-30: E1 launched
 
 **Run.** Logged rollouts on 400 loop-pool scenarios from LIBERO-10, split over two SLURM array tasks. Settings: `n_action_steps=10`, K=4 sampled chunks per policy call, stable success over 10 steps, instructions cleaned.

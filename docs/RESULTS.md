@@ -2,6 +2,18 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-02: First E2 run discarded, the stable-success hold was unreachable
+
+**What happened.** `search.py` ran 4 of 10 rounds before being cancelled. Both arms scored a valid-failure rate of exactly 1.000, so `analyze_search.py` reported a lift of 1.00x with an interval of 1.00 to 1.00 — a saturated metric, not a null result. `summarize_rollouts.py` put 35 of the 170 episodes logged by then in "touched success but not stable", about 20%, which matches the 4/20 the unhooked `diagnose.sbatch` arm scored on the same pool.
+
+**Cause.** In every episode that touched success the predicate fired exactly once, on the last step: `steps == first_success_step + 1` and a longest streak of 1, across all 37 such episodes. The success frame was recorded in the same episode, so nothing reset mid-step; the only remaining path is `info["done"]`, which `LiberoEnv.step` passes through from LIBERO and which therefore carries the goal predicate. The patch terminated on `info["done"] or stable`, so the episode ended on the first success frame and a hold of more than one step could never be observed. Stable success was unreachable rather than rare, and every episode scored a failure. That `done` carries the predicate is inferred from the step counts, not read off LIBERO's source.
+
+**Fix.** The patch now terminates on stable success, or on a `done` that does not coincide with the predicate — a `done` on a success frame is that first frame and is ignored. Episode rows carry `holding`, true when an episode ended part-way through a streak, and `analyze_search.py` gained a `touched` column and a warning when the failure rate saturates in both arms. A test with a fake `LiberoEnv` carrying LIBERO's termination semantics pins the hold down without a GPU; against the old code it reproduces the cluster signature exactly.
+
+**Also affects E1.** E1 reads the same `success` field, so logged E1 rollouts carry the same all-failure labelling and `auroc` returns nan with only one class present. Nothing from either experiment is used as a result.
+
+**Still open.** Even once the hold works, the unhooked baseline on this pool is about 20% success, which caps the measurable lift at 1.25x. E2 needs scenarios the policy sometimes solves; `search.py --levels` is the lever, and the loop pool is stratified 189/130/176/170 over levels 1-4.
+
 ## 2026-12-01: E2 built, not yet run
 
 **Code.** `scripts/hpc/search.py` runs the adversary and uniform arms in one job over the same loop pool and the same per-arm budget, alternating rounds. `scripts/analyze_search.py` reports the valid-failure rate per arm, the bootstrap lift, cells covered, cells with a failure, and the cumulative failure curve.

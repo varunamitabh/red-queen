@@ -1,4 +1,7 @@
+import contextlib
 import json
+import sys
+import types
 
 import numpy as np
 import pytest
@@ -240,6 +243,8 @@ def test_recorder_writes_episode_and_applies_oracle(tmp_path):
     assert [x["success"] for x in rows] == [True, False]
     assert rows[0]["valid"] and rows[0]["stable_step"] == 4 and rows[0]["first_success_step"] == 1
     assert not rows[1]["valid"]
+    # ep 2 ended one step into a streak: holding marks a hold the episode cut short.
+    assert rows[1]["holding"] and not rows[0]["holding"]
     z = np.load(tmp_path / rows[0]["file"])
     assert z["chunks"].shape == (1, 4, 50, 7) and z["chunk_step"].tolist() == [0] and z["state"].shape == (5, 4)
 
@@ -371,3 +376,131 @@ def test_adversary_does_not_chase_cells_the_validity_gate_rejects():
     adv, runs = _simulate_search(ThompsonAdversary, rates)
     assert runs["genuine"] > 2 * runs["impossible"]
     assert all(s.failures == 0 for c, s in adv.stats.items() if c.family == "impossible")
+
+
+def _fake_libero_env(self_reset: bool, succeed_from: int = 5):
+    """A stand-in for lerobot's LiberoEnv carrying LIBERO's own termination semantics.
+
+    LIBERO folds the task predicate into the `done` its simulator returns, and LiberoEnv.step
+    terminates on `done or check_success()`. With self_reset it also resets itself there, as
+    the revision in lerobot#4152 does.
+    """
+
+    class Inner:  # stands in for LiberoEnv._env, the LIBERO/robosuite env
+        def __init__(self):
+            self.t, self.resets = 0, 0
+
+        def _predicate(self):
+            return self.t >= succeed_from
+
+        def check_success(self):
+            return self._predicate()
+
+        def get_sim_state(self):
+            return np.zeros(4, np.float32)
+
+        def step(self, action):
+            self.t += 1
+            # `done` comes from this private check, which hiding check_success cannot reach.
+            return None, 0.0, self._predicate(), {}
+
+        def reset(self):
+            self.resets += 1
+            self.t = 0
+
+    class FakeLiberoEnv:
+        def __init__(self):
+            self._env = Inner()
+            self.task_id, self.task, self.task_description = 3, "t", "d"
+            self.init_state_id = 1
+            self._task_bddl_file = "/x/libero_10/t.bddl"
+
+        def reset(self):
+            self._env.reset()
+            return {}, {"is_success": False}
+
+        def step(self, action):
+            _, reward, done, _ = self._env.step(action)
+            is_success = self._env.check_success()
+            if self_reset and (done or is_success):
+                self.reset()
+            return {}, reward, done or is_success, False, {"done": done, "is_success": is_success}
+
+    return FakeLiberoEnv
+
+
+@contextlib.contextmanager
+def _hooks_on(env_cls, recorder):
+    """Installs the lerobot patches against env_cls, with lerobot itself faked out."""
+    from redqueen import lerobot_hooks
+
+    def module(name, **attrs):
+        m = types.ModuleType(name)
+        m.__dict__.update(attrs)
+        return m
+
+    fakes = {
+        "lerobot.envs.libero": module("lerobot.envs.libero", LiberoEnv=env_cls),
+        "lerobot.policies.smolvla.modeling_smolvla": module(
+            "lerobot.policies.smolvla.modeling_smolvla",
+            VLAFlowMatching=type("VLAFlowMatching", (), {"sample_actions": lambda *a, **k: None})),
+        "lerobot.policies.smolvla.smolvlm_with_expert": module(
+            "lerobot.policies.smolvla.smolvlm_with_expert",
+            SmolVLMWithExpertModel=type("SmolVLMWithExpertModel", (), {"forward": lambda *a, **k: None})),
+    }
+    saved = {k: sys.modules.get(k) for k in fakes}
+    sys.modules.update(fakes)
+    was_installed = lerobot_hooks._INSTALLED
+    lerobot_hooks._INSTALLED = False
+    try:
+        lerobot_hooks.install(recorder, k_samples=1)
+        yield
+    finally:
+        lerobot_hooks._INSTALLED = was_installed
+        for name, mod in saved.items():
+            if mod is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = mod
+
+
+def test_hooks_let_a_success_hold_instead_of_ending_the_episode(tmp_path):
+    """LIBERO reports the first success frame as `done`, so terminating on `done` ends the
+    episode one step after the predicate fires. The hold then never reaches 2 and stable
+    success is unreachable rather than rare, which reads as a flat 0% instead of a bug."""
+    from redqueen.recorder import EpisodeRecorder
+
+    env_cls = _fake_libero_env(self_reset=False, succeed_from=5)
+    rec = EpisodeRecorder(tmp_path, {"run": "t"}, hold=3)
+    with _hooks_on(env_cls, rec):
+        env = env_cls()
+        env.reset()
+        for _ in range(12):
+            _obs, _reward, terminated, _truncated, info = env.step(np.zeros(7))
+            if terminated:
+                break
+        rec.finish()
+
+    rows = [json.loads(x) for x in open(tmp_path / "episodes.jsonl")]
+    assert len(rows) == 1
+    # Pre-fix this stopped at steps == 5 with stable_step None: the signature on the cluster.
+    assert rows[0]["steps"] == 7 and rows[0]["stable_step"] == 6
+    assert rows[0]["first_success_step"] == 4 and rows[0]["success"]
+    assert not rows[0]["holding"] and rows[0]["valid"]
+    assert env._env.resets == 1, "the predicate must not reset the episode"
+    assert info["raw_success"] and info["is_success"]
+
+
+def test_hooks_refuse_a_lerobot_revision_that_resets_inside_step(tmp_path):
+    """A reset inside step() throws away the state the hold measures and cannot be undone,
+    so it has to stop the run rather than quietly score every episode a failure."""
+    from redqueen.recorder import EpisodeRecorder
+
+    env_cls = _fake_libero_env(self_reset=True, succeed_from=3)
+    rec = EpisodeRecorder(tmp_path, {"run": "t"}, hold=3)
+    with _hooks_on(env_cls, rec):
+        env = env_cls()
+        env.reset()
+        with pytest.raises(RuntimeError, match="resets on termination"):
+            for _ in range(12):
+                env.step(np.zeros(7))

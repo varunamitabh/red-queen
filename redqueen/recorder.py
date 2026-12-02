@@ -84,7 +84,8 @@ class EpisodeRecorder:
             **self.run_meta, **m, "file": f"episodes/{name}.npz",
             "steps": len(ep["actions"]), "n_calls": len(ep["chunks"]),
             "success": tr.stable_step is not None, "first_success_step": tr.first_success_step,
-            "stable_step": tr.stable_step, "valid": validity.valid, "invalid_reasons": validity.reasons,
+            "stable_step": tr.stable_step, "holding": tr.holding,
+            "valid": validity.valid, "invalid_reasons": validity.reasons,
             "wall_s": round(time.time() - ep["t0"], 2),
         }
         with open(self.dir / "episodes.jsonl", "a") as f:

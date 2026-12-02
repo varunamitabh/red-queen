@@ -94,7 +94,7 @@ Scenarios come from `redqueen/splits.py`, which can only load the loop pool and 
 
 `lerobot_hooks.py` connects the recorder to LeRobot by patching two classes in memory:
 
-- `LiberoEnv.reset` and `LiberoEnv.step` start an episode record, log each step, and replace LIBERO's first-frame success with stable success. The original flag is kept in `info["raw_success"]`.
+- `LiberoEnv.reset` and `LiberoEnv.step` start an episode record, log each step, and replace LIBERO's first-frame success with stable success. The original flag is kept in `info["raw_success"]`. Holding a success for ten steps means the episode has to outlive the frame the predicate first fires on, and LIBERO reports that frame as `done`; the patch therefore terminates on stable success, or on a `done` that does not coincide with the predicate, and never on the predicate itself. A revision that resets inside `step` (lerobot#4152) would destroy the state the hold measures, so it raises instead.
 - SmolVLA's `VLAFlowMatching.sample_actions` draws K action chunks per call from K different noise samples in one batched forward pass. Sample 0 is executed, so the robot behaves exactly as in a normal rollout; all K go to the log for the disagreement score. A forward hook captures the mean-pooled VLM prefix features on the way.
 
 The hooks assume one environment at a time and synchronous environments. `run_eval.py` enforces both.

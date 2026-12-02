@@ -13,6 +13,9 @@ printed beside it:
                         still useless to the loop, which needs failures to fine-tune on.
   invalid episodes      the validity gate's workload per arm. A rising share for the
                         adversary is the signature of reward hacking against the gate.
+  touched               episodes where LIBERO's predicate fired at least once. Far above the
+                        success count means the stable-success hold is not completing, which
+                        is a harness fault rather than a result about the policy.
 """
 import argparse
 import json
@@ -60,16 +63,17 @@ for name, path in arms.items():
             per_round[r.get("round", 0)] += 1
     summary[name] = {"episodes": len(rows), "invalid": len(rows) - len(valid),
                      "valid": len(valid), "failures": int(failed.sum()),
+                     "raw_hits": sum(r.get("first_success_step") is not None for r in valid),
                      "touched": len(touched), "failing": len(failing), "per_round": dict(per_round)}
     fails[name] = failed
 
 print(f"{'arm':<12}{'episodes':>9}{'invalid':>9}{'failures':>9}{'rate':>8}{'95% interval':>18}"
-      f"{'cells hit':>11}{'cells failing':>15}")
+      f"{'touched':>9}{'cells hit':>11}{'cells failing':>15}")
 for name, s in summary.items():
     lo, hi = wilson_interval(s["failures"], s["valid"])
     print(f"{name:<12}{s['episodes']:>9}{s['invalid']:>9}{s['failures']:>9}"
           f"{s['failures'] / max(s['valid'], 1):>8.3f}{f'{lo:.3f} to {hi:.3f}':>18}"
-          f"{s['touched']:>11}{s['failing']:>15}")
+          f"{s['raw_hits']:>9}{s['touched']:>11}{s['failing']:>15}")
 
 if {"adversary", "uniform"} <= set(fails):
     lift, lo, hi = bootstrap_lift_ci(fails["adversary"], fails["uniform"], seed=a.seed)
@@ -77,6 +81,11 @@ if {"adversary", "uniform"} <= set(fails):
           f"  (budget {len(fails['adversary'])} vs {len(fails['uniform'])} valid episodes)")
     if lo <= 1.0 <= hi:
         print("The interval covers 1.0: this run does not show the adversary beating uniform.")
+    if all(s["valid"] and s["failures"] == s["valid"] for s in summary.values()):
+        print("Every valid episode failed in both arms, so the rate is saturated: the lift is 1.0\n"
+              "by construction and no episode budget can separate the arms. Compare the failure\n"
+              "count with 'touched' above, then move to scenarios the policy sometimes solves\n"
+              "(search.py --levels) before reading this as a result.")
     rounds = sorted({r for s in summary.values() for r in s["per_round"]})
     print("\ncumulative valid failures by round")
     print(f"{'round':<8}" + "".join(f"{n:>12}" for n in summary))

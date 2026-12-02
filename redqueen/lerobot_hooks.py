@@ -34,7 +34,25 @@ def _sim_state(env) -> np.ndarray | None:
         return None
 
 
+_REC: list[EpisodeRecorder] = []
+_INSTALLED = False
+
+
+def _rec() -> EpisodeRecorder:
+    return _REC[0]
+
+
+def set_recorder(rec: EpisodeRecorder) -> None:
+    """Point the patches at another recorder, e.g. one log directory per search arm."""
+    _REC[:] = [rec]
+
+
 def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
+    global _INSTALLED
+    set_recorder(rec)
+    if _INSTALLED:  # patching twice would double-wrap every call
+        return
+    _INSTALLED = True
     LiberoEnv = _libero_env_class()
     orig_reset, orig_step = LiberoEnv.reset, LiberoEnv.step
 
@@ -45,7 +63,7 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
             solved = bool(self._env.check_success())
         except Exception:
             solved = False
-        self._rq_tracker = rec.start(
+        self._rq_tracker = _rec().start(
             {"suite": suite, "task_index": int(self.task_id), "task_name": self.task,
              "instruction": self.task_description, "init_state_id": int(self.init_state_id) - 1},
             success_at_reset=solved, state0=_sim_state(self))
@@ -55,9 +73,9 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
         try:
             obs, reward, terminated, truncated, info = orig_step(self, action)
         except Exception as e:
-            rec.finish(crashed=type(e).__name__)
+            _rec().finish(crashed=type(e).__name__)
             raise
-        stable = rec.add_step(action, _sim_state(self), bool(info.get("is_success", False)))
+        stable = _rec().add_step(action, _sim_state(self), bool(info.get("is_success", False)))
         info["raw_success"] = info.get("is_success", False)
         info["is_success"] = stable
         terminated = bool(info.get("done", False)) or stable
@@ -95,7 +113,7 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
         if noise is not None or k_samples <= 1:
             out = orig_sample(self, images, img_masks, lang_tokens, lang_masks, state, noise=noise, **kwargs)
             dim = getattr(getattr(self.config, "action_feature", None), "shape", (7,))[0]
-            rec.add_chunk(_np(out[0, None, :, :dim]))
+            _rec().add_chunk(_np(out[0, None, :, :dim]))
             return out
         b, k = state.shape[0], k_samples
         rep = lambda x: x.repeat_interleave(k, dim=0)  # noqa: E731
@@ -112,7 +130,7 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
             raise RuntimeError(
                 "no VLM prefix features captured on the first policy call: SmolVLA's internals "
                 "moved, so redqueen/lerobot_hooks.py needs updating before this run is worth keeping")
-        rec.add_chunk(_np(out[0, :, :, :dim]), feat.cpu().numpy())
+        _rec().add_chunk(_np(out[0, :, :, :dim]), feat.cpu().numpy())
         return out[:, 0]
 
     VLAFlowMatching.sample_actions = sample_actions

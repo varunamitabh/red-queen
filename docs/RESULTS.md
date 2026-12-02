@@ -2,6 +2,14 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-01: E2 built, not yet run
+
+**Code.** `scripts/hpc/search.py` runs the adversary and uniform arms in one job over the same loop pool and the same per-arm budget, alternating rounds. `scripts/analyze_search.py` reports the valid-failure rate per arm, the bootstrap lift, cells covered, cells with a failure, and the cumulative failure curve.
+
+**Checked offline.** Three simulated-oracle tests pin the claim down before any GPU time: with one hard cell the adversary finds well over 1.5x the failures of uniform sampling; with every cell equally hard the arms come out level, which is the control that makes a positive lift mean something; and a cell the validity gate always rejects does not attract the budget.
+
+**Not run yet.** No cluster numbers. The run is 400 episodes, about 3 h.
+
 ## 2026-12-01: First E1 batch discarded, feature logging was silently empty
 
 **What happened.** `scripts/check_logs.py` on the first shard reported complete action chunks (52 calls, K=4, chunks that differ) but `features (0,)` on every episode, so the run was stopped rather than analysed.

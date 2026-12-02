@@ -21,6 +21,10 @@ flowchart TD
     C[configs/task_classification.json<br/>LIBERO-plus metadata] --> B[scripts/build_exam.py]
     B --> E[configs/exam_manifest.json<br/>+ SHA-256, built once]
     E --> S[scripts/sample_ids.py<br/>loop pool or validation only]
+    E --> Sp[redqueen/splits.py<br/>open splits only]
+    Sp --> Ad[redqueen/adversary.py]
+    Ad --> J2[scripts/hpc/search.py<br/>E2 search loop]
+    J2 --> R
     S --> J[scripts/hpc/rollout.sbatch]
     J --> R[scripts/hpc/run_eval.py]
     R --> H[redqueen/lerobot_hooks.py<br/>patches LeRobot in-process]
@@ -29,6 +33,8 @@ flowchart TD
     L --> K[check_logs.py]
     L --> Sum[summarize_rollouts.py]
     L --> A[analyze_monitor.py: E1]
+    L --> A2[analyze_search.py: E2]
+    L -. outcomes, adversary arm only .-> Ad
 ```
 
 1. `build_exam.py` reads the LIBERO-plus task metadata and splits the scenarios into sealed exam tiers, a validation split and a loop pool. It writes the manifest and its hash once and refuses to overwrite them.
@@ -64,6 +70,16 @@ Samples are drawn round-robin across cells so no single cell dominates a tier. T
 
 - `UniformSampler` picks each open cell with equal probability. It is the baseline for E2.
 - `ThompsonAdversary` keeps a Beta distribution per cell over the chance of a valid failure, samples from each, and picks the highest. An invalid scenario counts the same as a success, so the adversary gains nothing by drifting toward broken scenes and stops spending budget on them.
+
+Three properties are pinned down by tests that simulate the loop against a fake oracle, so the claim E2 makes can be checked without a GPU: when one cell is much harder than the rest the adversary finds substantially more failures than uniform sampling; when every cell is equally hard the two arms come out level, which is the control that keeps a positive lift meaningful; and a cell that is always rejected by the validity gate does not attract the budget.
+
+### The E2 search loop
+
+`scripts/hpc/search.py` runs both arms in one process over the same loop pool and the same per-arm budget. Rounds alternate between the arms rather than running one arm to completion, so a job that hits the time limit still leaves the comparison balanced. Only the adversary is given outcomes; uniform sampling ignores them, which is what makes it the budget-matched control.
+
+Each round calls `lerobot-eval` in-process for that arm's batch, then reads the new rows from that arm's `episodes.jsonl` and feeds `(valid, failed)` back to its sampler. Outcomes are matched to scenarios by `(suite, registry index)`, never by position in the batch, and a row whose index is not in the pool aborts the run: a mis-attributed outcome would quietly corrupt the adversary's posterior, which is worse than a dead job. The policy is rebuilt once per round per arm, about 40 s, so batches are kept large enough that this stays a few percent of the round.
+
+Scenarios come from `redqueen/splits.py`, which can only load the loop pool and the validation split. Naming a sealed tier raises.
 
 ### Oracle and validity gate
 
@@ -124,6 +140,7 @@ The timestep baseline is divided by the suite's step limit, not by the episode's
 | `scripts/sample_ids.py` | Prints 0-based task indices for `--env.task_ids` from the loop pool or validation split. Supports cell-balanced draws, shards, and filters by family and level. `--table` prints names instead. |
 | `scripts/check_logs.py` | Checks that a run's logs carry what the monitor needs: K chunks per call that actually differ, VLM features for every call, and a simulator state for every step. Exits non-zero on any problem. |
 | `scripts/summarize_rollouts.py` | Success among valid episodes, by family and level, with Wilson intervals. Also counts episodes that touched success without holding it, and invalid episodes by reason. |
+| `scripts/analyze_search.py` | E2. Valid-failure rate per arm with Wilson intervals, the bootstrap lift of the adversary over uniform sampling, cells covered and cells with a failure, and the cumulative failure curve by round. |
 | `scripts/analyze_monitor.py` | E1. Naive and time-matched AUROC for every score and the timestep baseline, plus the conformal alarm's catch rate and false alarms. |
 
 ### Cluster (`scripts/hpc/`)
@@ -138,6 +155,8 @@ The timestep baseline is divided by the suite's step limit, not by the episode's
 | `calibrate.sbatch` | The same 20 loop-pool variants at several re-planning rates, for seconds per episode and baseline success. |
 | `diagnose.sbatch` | The instruction-suffix diagnostic described in [RESULTS.md](RESULTS.md). |
 | `rollout.sbatch` | Logged rollouts over a SLURM job array. Settings by environment variable: `SPLIT`, `N`, `SEED`, `NAS` (n_action_steps), `K` (chunks per call), `TAG`. Each shard writes to its own directory and never overwrites an earlier run. |
+| `search.sbatch` | E2. Settings by environment variable: `ROUNDS`, `BATCH` (episodes per arm per round), `SEED`, `NAS`, `K`, `SUITE`, `ARMS`, `TAG`. Checks the logs and runs the E2 analysis when the search finishes. |
+| `search.py` | The E2 search loop: both arms, one process, alternating rounds (see below). |
 | `run_eval.py` | `lerobot-eval` with the project's protocol applied in-process (see below). |
 | `summarize_eval.py` | One line per LeRobot `eval_info.json`: successes, interval, seconds per episode, failed task indices. |
 
@@ -221,7 +240,6 @@ A Hugging Face token is optional. If `$RQ_ROOT/.hf_token` exists, `env.sh` expor
 - Irrecoverable-failure rule from privileged state, needed for lead time.
 - Failure-phase labels (never reached, grasp missed, dropped, misplaced, idle).
 - Trained feature probe with a task-level split.
-- Adversary search runs on the cluster (the sampler itself is built and tested) and the E2 analysis.
 - Data selection: failure map to training-set manifest (`select.py`).
 - Fine-tuning jobs for the loop arm and the random twin.
 - Sealed exam runner job wired to `ExamLedger`.

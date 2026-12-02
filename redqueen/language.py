@@ -20,3 +20,21 @@ def clean_instruction(task_name: str) -> str | None:
     if "_language_" in task_name:
         return None
     return " ".join(_SCENE.sub("", _SUFFIX.sub("", task_name)).split("_"))
+
+
+def rewrite_libero_tasks() -> int:
+    """Clean every instruction in LIBERO's in-memory task registry. Returns how many changed.
+
+    Imports LIBERO, so it runs on the cluster only. Must be called before the benchmark
+    is instantiated, which is where the instruction text is read.
+    """
+    import libero.libero.benchmark as bench
+
+    changed = 0
+    for tasks in bench.task_maps.values():
+        for name, task in list(tasks.items()):
+            text = clean_instruction(name)
+            if text is not None and text != task.language:
+                tasks[name] = task._replace(language=text)
+                changed += 1
+    return changed

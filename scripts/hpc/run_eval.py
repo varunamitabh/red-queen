@@ -34,18 +34,9 @@ def _set(flag: str, value: str) -> None:
 _set("--eval.use_async_envs", "false")
 
 if not ours.raw_language:
-    import libero.libero.benchmark as bench
+    from redqueen.language import rewrite_libero_tasks
 
-    from redqueen.language import clean_instruction
-
-    changed = 0
-    for tasks in bench.task_maps.values():
-        for name, task in list(tasks.items()):
-            text = clean_instruction(name)
-            if text is not None and text != task.language:
-                tasks[name] = task._replace(language=text)
-                changed += 1
-    print(f"clean-language: rewrote {changed} instructions", flush=True)
+    print(f"clean-language: rewrote {rewrite_libero_tasks()} instructions", flush=True)
 
 if ours.log_dir:
     from redqueen.lerobot_hooks import install

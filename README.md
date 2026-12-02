@@ -2,7 +2,7 @@
 
 An evaluation loop for robot policies that is built so the score can only go up if the robot actually gets better.
 
-> Status: in active development. The evaluator half is built and tested; the first large experiment (E1) is running on a GPU cluster now. No headline results yet. See [where things stand](#where-things-stand).
+> Status: in active development. The evaluator half is built and tested, and the first two experiments (E1 and E2) are coded and waiting on cluster time. No headline results yet. See [where things stand](#where-things-stand).
 
 ## The idea in plain terms
 
@@ -60,12 +60,13 @@ The full table, and the three deliberate cheats the project will plant to prove 
 
 | Part | State |
 | --- | --- |
-| Core library: statistics, monitor scores, conformal alarm, adversary, sealed exam | Done, 21 unit tests passing |
+| Core library: statistics, monitor scores, conformal alarm, adversary, sealed exam | Done, 26 unit tests passing |
 | Cluster environment and offline smoke test | Done. One SmolVLA episode in LIBERO-plus runs end to end on a compute node with no internet. |
 | Sealed exam | Built and committed: tiers A/B/C of 300/247/300 scenarios, 150 for validation, 665 for the loop. SHA-256 `1c1c2fe5…` |
 | Rollout logging, stable-success oracle, validity gate | Done, with a log checker that verifies each run |
-| E1: can the policy's own outputs predict failure? | Running now on 400 loop-pool scenarios |
-| E0 (reproduce published numbers), E2 (adversary vs random) | Next |
+| E1: can the policy's own outputs predict failure? | Code done. First batch was discarded (see below) and is being rerun. |
+| E2: does the adversary find more failures than uniform sampling? | Code done, tested against a simulated oracle; not yet run on the cluster |
+| E0 (reproduce published numbers) | Next, from the E1 rollouts |
 | E3 (fine-tuning rounds), E4 (planted cheats) | Planned |
 
 ### Findings so far
@@ -89,6 +90,7 @@ redqueen/            the library (pure numpy except lerobot_hooks.py)
   scenarios.py       scenarios and cells read from LIBERO-plus metadata
   exam.py            sealed exam builder, hash, leak guard, query ledger
   adversary.py       Thompson-sampling adversary and the uniform baseline
+  splits.py          the splits that may be rolled out; sealed tiers raise
   oracle.py          stable success and the validity gate
   recorder.py        per-episode logs (.npz) and the episodes.jsonl index
   lerobot_hooks.py   in-process patches to LeRobot for logging and K-sample chunks
@@ -130,6 +132,9 @@ sbatch --gpus=1 --export=ALL,RQ_ROOT=$RQ_ROOT scripts/hpc/smoke.sbatch
 
 # logged rollouts: 400 loop-pool scenarios split over two array tasks
 sbatch --gpus=1 --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,N=400 scripts/hpc/rollout.sbatch
+
+# E2: adversary vs uniform sampling, 10 rounds of 20 episodes per arm
+sbatch --gpus=1 --export=ALL,RQ_ROOT=$RQ_ROOT,ROUNDS=10,BATCH=20 scripts/hpc/search.sbatch
 ```
 
 To analyse a finished run:
@@ -138,6 +143,7 @@ To analyse a finished run:
 python scripts/check_logs.py <run dir>          # are the logs complete?
 python scripts/summarize_rollouts.py <run dir>  # success by family and level
 python scripts/analyze_monitor.py <run dir>     # E1: monitor AUROC vs the clock-only baseline
+python scripts/analyze_search.py <search dir>  # E2: adversary lift over uniform sampling
 ```
 
 [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) explains every script and the episode log format.

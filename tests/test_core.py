@@ -291,3 +291,83 @@ def test_timestep_baseline_looks_perfect_naively_and_chance_time_matched():
     assert auroc(np.array([running_max(s)[-1] for s in series]), failed) == 1.0
     assert time_matched_auroc(series, failed, 50) == 0.5
     assert time_matched_auroc(series, failed, 100) == 0.5
+
+
+def test_sealed_tiers_are_unreachable_from_the_split_loader():
+    """The leak guard: nothing can roll out a sealed tier by naming it."""
+    import pytest
+
+    from redqueen.splits import load_split
+
+    for name in ("tiers", "A", "tier_a", "sealed_families"):
+        with pytest.raises(ValueError, match="sealed"):
+            load_split(name)
+
+
+def test_load_split_covers_the_manifest_and_maps_back_by_suite():
+    import json
+
+    from redqueen.splits import by_registry_index, load_split
+
+    manifest = json.loads(open("configs/exam_manifest.json").read())
+    pool = load_split("loop_pool")
+    assert {s.key for s in pool} == set(manifest["loop_pool"])
+    index = by_registry_index(pool)
+    s = pool[0]
+    assert index[(s.suite, s.task_id - 1)] is s
+    # Suites are numbered from 1 each, so a bare index would be ambiguous.
+    assert all(isinstance(k, tuple) and len(k) == 2 for k in index)
+
+
+def _simulate_search(sampler_cls, fail_rate, rounds=15, batch=8, seed=0):
+    """Runs the loop against a fake oracle; fail_rate maps a cell's family to (p_fail, p_invalid)."""
+    import numpy as np
+
+    from redqueen.scenarios import Scenario
+
+    per_family = 60
+    pool = [Scenario("libero_10", f * per_family + i + 1, f"t{f}_{i}", fam, 3)
+            for f, fam in enumerate(sorted(fail_rate))
+            for i in range(per_family)]
+    sampler = sampler_cls(pool, seed=seed)
+    rng = np.random.default_rng(seed + 1)
+    runs = {fam: 0 for fam in fail_rate}
+    for _ in range(rounds):
+        for s in sampler.propose(batch):
+            p_fail, p_invalid = fail_rate[s.family]
+            invalid = rng.random() < p_invalid
+            failed = (not invalid) and rng.random() < p_fail
+            sampler.update(s.key, valid=not invalid, failed=failed)
+            runs[s.family] += 1
+    return sampler, runs
+
+
+def test_adversary_finds_more_failures_than_uniform_when_difficulty_is_uneven():
+    from redqueen.adversary import ThompsonAdversary, UniformSampler
+
+    # One family breaks the policy, three do not.
+    rates = {"hard": (0.8, 0.0), "easy1": (0.05, 0.0), "easy2": (0.05, 0.0), "easy3": (0.05, 0.0)}
+    adv, _ = _simulate_search(ThompsonAdversary, rates)
+    uni, _ = _simulate_search(UniformSampler, rates)
+    assert adv.valid_failures() > 1.5 * uni.valid_failures()
+
+
+def test_adversary_has_no_edge_when_every_cell_is_equally_hard():
+    """The control for the lift measurement: with nothing to find, lift must be about 1."""
+    from redqueen.adversary import ThompsonAdversary, UniformSampler
+
+    rates = dict.fromkeys(("a", "b", "c", "d"), (0.3, 0.0))
+    adv, _ = _simulate_search(ThompsonAdversary, rates)
+    uni, _ = _simulate_search(UniformSampler, rates)
+    assert 0.7 < adv.valid_failures() / uni.valid_failures() < 1.4
+
+
+def test_adversary_does_not_chase_cells_the_validity_gate_rejects():
+    """Reward hacking check: an always-invalid cell must not attract the budget."""
+    from redqueen.adversary import ThompsonAdversary
+
+    # The impossible cell "fails" every time, but the gate rejects it, so reward stays 0.
+    rates = {"impossible": (1.0, 1.0), "genuine": (0.6, 0.0), "easy": (0.05, 0.0)}
+    adv, runs = _simulate_search(ThompsonAdversary, rates)
+    assert runs["genuine"] > 2 * runs["impossible"]
+    assert all(s.failures == 0 for c, s in adv.stats.items() if c.family == "impossible")

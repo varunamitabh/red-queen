@@ -13,16 +13,15 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 - Code base: `227e111` on `main`. 28 tests pass locally in under a second.
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
 - **Cluster:** nothing has run since 2026-12-02 (user, 2026-12-22). The next cluster job is the rerun of the same twenty LIBERO-10 ids after the predicate suppression was backed out (RESULTS 2026-12-02). E1 and E2 results so far are all discarded.
-- No worktrees, no task branches.
+- Harness committed on `main` as `119c85d`. T0 worktree created from it.
 
 ## Next steps
 
-**Approved:** none yet.
+**Approved:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Worktree `.worktrees/t0-audit`, branch `rq-t0-audit`, base `119c85d`.
 
 **Proposed, waiting for the user's yes:**
 
-1. **T0** — audit fixes, steps 0.1–0.6 (PLAN.md). No cluster time.
-2. **Cluster (user):** the 20-id rerun. Ideally after U1 is answered, since it concerns what the hooks do at reset.
+1. **Cluster (user):** the 20-id rerun. Ideally after U1 is answered, since it concerns what the hooks do at reset.
 
 ## Open questions for the user
 
@@ -55,3 +54,4 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 | Task/step | Commit | Reviewer | Cluster check | Notes / DECISIONS |
 |---|---|---|---|---|
+| T0/0.1 | `09fae83` (rq-t0-audit) | FAIL (behavioural exit-code tests missing; `\|\| true` without reason), then PASS; 39 tests, 7 reviewer mutants caught | none | Textual `\|\| true` ban kept as a cheap guard; behavioural sbatch tests (stub `python`, stub `env.sh`) prove P8. Shell control flow only; SLURM not exercised. |

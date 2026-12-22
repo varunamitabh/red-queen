@@ -2,15 +2,15 @@
 
   python scripts/sample_ids.py --n 20 --seed 0      ->  [12,480,...]
 
-Sealed tiers and the validation split are never sampled. The draw is spread evenly
-over (family, level) cells so a small sample still covers every loop family.
+Only the open splits can be sampled: the loop pool (the default) and, with --split validation,
+the validation split. The sealed tiers cannot be loaded here (redqueen/splits.py). The draw is
+spread evenly over (family, level) cells so a small sample still covers every loop family.
 """
 import argparse
-import json
 import random
-from pathlib import Path
 
 from redqueen.scenarios import by_cell, load_scenarios
+from redqueen.splits import load_split
 
 p = argparse.ArgumentParser()
 p.add_argument("--manifest", default="configs/exam_manifest.json")
@@ -27,17 +27,11 @@ p.add_argument("--families", nargs="+")
 p.add_argument("--table", action="store_true", help="print index, family, level, name instead of the id list")
 a = p.parse_args()
 
-m = json.loads(Path(a.manifest).read_text())
-pool = set(m[a.split])
-suites = tuple(sorted({k.split("/")[0] for k in pool}))
+eligible = load_split(a.split, a.manifest, a.classification)
 if a.suite:
-    if a.suite in suites:
+    if a.suite in {s.suite for s in eligible}:
         raise SystemExit(f"{a.suite} is covered by the exam manifest; sample it through the loop pool only")
-    scenarios, _ = load_scenarios(a.classification, (a.suite,))
-    eligible = scenarios
-else:
-    scenarios, _ = load_scenarios(a.classification, suites)
-    eligible = [s for s in scenarios if s.key in pool]
+    eligible, _ = load_scenarios(a.classification, (a.suite,))
 if a.levels:
     eligible = [s for s in eligible if s.level in a.levels]
 if a.families:

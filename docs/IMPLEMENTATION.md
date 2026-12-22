@@ -137,10 +137,10 @@ The timestep baseline is divided by the suite's step limit, not by the episode's
 | Script | Purpose |
 | --- | --- |
 | `scripts/build_exam.py` | Builds the sealed exam manifest and its hash. Run once, before round 0. |
-| `scripts/sample_ids.py` | Prints 0-based task indices for `--env.task_ids` from the loop pool or validation split. Supports cell-balanced draws, shards, and filters by family and level. `--table` prints names instead. |
+| `scripts/sample_ids.py` | Prints 0-based task indices for `--env.task_ids` from the loop pool or validation split. Supports cell-balanced draws, shards, and filters by family and level. `--table` prints names instead. It loads the split through `splits.load_split`, so a manifest key the registry lacks stops it; `--suite` samples a suite outside the manifest for diagnostics. |
 | `scripts/check_logs.py` | Checks that a run's logs carry what the monitor needs: K chunks per call that actually differ, VLM features for every call, and a simulator state for every step. Checks every episode under the directory (`--max-episodes N` caps it and says so), each against the `.npz` beside its own `episodes.jsonl`, since arms and shards number their files from 0. Exits 1 on any problem, including a missing or unreadable file. |
-| `scripts/summarize_rollouts.py` | Success among valid episodes, by family and level, with Wilson intervals. Also counts episodes that touched success without holding it, and invalid episodes by reason. |
-| `scripts/analyze_search.py` | E2. Valid-failure rate per arm with Wilson intervals, the bootstrap lift of the adversary over uniform sampling, cells covered and cells with a failure, and the cumulative failure curve by round. |
+| `scripts/summarize_rollouts.py` | Success among valid episodes, by family and level, with Wilson intervals. Also counts episodes that touched success without holding it, and invalid episodes by reason. Rows are matched to scenarios with `splits.by_registry_index`; a valid episode in no family row is counted on its own line (stdout, beside the table). |
+| `scripts/analyze_search.py` | E2. Valid-failure rate per arm with Wilson intervals, the bootstrap lift of the adversary over uniform sampling, cells covered (`cells hit`) and cells with a failure, `raw hits` (valid episodes where the predicate fired at least once), an `unmatched` count of valid episodes not in the registry (kept in the rate, credited to no cell), and the cumulative failure curve by round. |
 | `scripts/analyze_monitor.py` | E1. Naive and time-matched AUROC for every score and the timestep baseline, plus the conformal alarm's catch rate and false alarms. Each valid row is read from the `.npz` beside its own `episodes.jsonl`; if any is missing it exits non-zero, naming them and their count, before printing a table. A valid row of an unknown suite raises (no default step limit). |
 
 ### Cluster (`scripts/hpc/`)
@@ -226,6 +226,8 @@ A Hugging Face token is optional. If `$RQ_ROOT/.hf_token` exists, `env.sh` expor
 - the hooks' termination rule against a fake `LiberoEnv` (a success has to hold, LIBERO's first-frame `done` does not end the episode) and the guard against a LeRobot revision that resets inside `step`.
 
 - the K-sample patch of `sample_actions` and the feature capture, against fakes of `VLAFlowMatching` and `SmolVLMWithExpertModel` (`tests/test_t0_hooks_policy.py`): inputs repeated K times along the batch axis, sample 0 returned, a `(K, horizon, action_dim)` chunk logged with the dimension taken from the action feature, the feature equal to the mean-pooled prefix output with only the prefix call captured, a call with no captured feature raising, and `install()` with another `k_samples` raising. The fakes encode how SmolVLA's `forward` is called and what it returns, which is unverified until a cluster run (PROGRESS "Unverified assumptions").
+
+- `sample_ids.py`, `summarize_rollouts.py` and `analyze_search.py` (`tests/test_t0_analysis_scripts.py`), on rows written by the real recorder and the real classification file: `sample_ids.py` output is pinned by digests of the pre-change script's output (default arguments, validation, shards, `--table`, filters), the manifest-mismatch stop and the `--suite` path are exercised, and both analysis scripts must put registry index 288 and 289 in different families and print the count of valid rows they cannot match.
 
 ## Differences from the design
 

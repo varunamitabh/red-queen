@@ -197,3 +197,27 @@ NOTE: the command is meant to be the planned 20-id rerun in PROGRESS, so one job
 (what diagnose.sbatch runs as LONG) and `sample_ids.py --split loop_pool --seed 0 --shard 0/1 --n 20` (what rollout.sbatch runs with N=20 and its defaults SEED=0, shard 0/1): byte-identical output,
 [324,366,385,441,473,597,1226,1275,1307,1381,1985,2126,2137,2155,2178,2298,2324,2441,2456,2498]. SEED=0, NAS=10 and K=4 are rollout.sbatch defaults; K=4 is the default the 12-02 run most likely used (RESULTS
 does not say), and K matters little for comparing a 20-episode success rate.
+
+
+## 0.6 micro-plan
+Files: scripts/sample_ids.py (docstring; `load_split`; no manifest reading; `--suite` kept), scripts/summarize_rollouts.py (`by_registry_index`, count of valid rows in no family row),
+scripts/analyze_search.py (key `touched` -> `cells_hit`, heading `touched` -> `raw hits`, new `unmatched` column, None no longer a cell, docstring "three more numbers"), tests/test_t0_analysis_scripts.py (new), docs/IMPLEMENTATION.md.
+At risk: I5/P7 (0-based registry index vs 1-based id: the old summarizer did `task_index + 1` on its own), P8 (unmatched rows dropped silently), P9 (a renamed heading read by a consumer), I1 (sample_ids must not reach sealed tiers; load_split guards it).
+Edge cases: zero matched rows, zero unmatched rows, invalid unmatched row (not counted as unmatched: it is in the invalid count), unknown suite with a real index, index beyond the registry, manifest key missing from the registry.
+Worked example: libero_10 task id 289 -> registry index 288 (Background Textures, level 2), id 290 -> 289 (Robot Initial States, level 2); a row with task_index 288 must land in Background Textures; with the old +1 on an index it would be id 290's family.
+Consumers of renamed names (grep over *.py, *.sbatch, *.sh, *.md, tests): `touched` heading/key only in analyze_search.py itself; RESULTS 2026-12-02 mentions "a `touched` column" (same number as `raw hits`, meaning unchanged); no sbatch/test/README parses the table.
+Impact: none for logs/comparability. sample_ids output byte-identical (below).
+
+## 0.6 result
+Failing first: new tests against the BASE scripts in a scratch copy: 10 failed (docstring, manifest-mismatch not stopping, summarize prints no unmatched line / groups unchanged, analyze table lacks `raw hits`/`unmatched`, None counted as a cell: "cells hit 3"), 11 passed (the unchanged-output regression tests).
+Code: sample_ids loads `load_split(a.split, a.manifest, a.classification)`; for `--suite` the in-manifest check uses the split's own suites, and a suite outside it is loaded with load_scenarios as before. summarize: `scenario_at = by_registry_index(...)`, prints
+`valid episodes in no family row  N  (suite and task index not in the registry)` always (0 included) to stdout. analyze: per-arm `unmatched` (valid rows with no scenario) printed as a column; cells counted over matched rows only.
+Output check against base: ran base and new sample_ids over 11 argument sets (default, --n 20 --seed 0, --split loop_pool --seed 0 --shard 0/1 --n 20, validation, --table, --n-all --shard, levels, --suite libero_10, unknown suite, bad split, bad manifest): identical except argparse prog name and the traceback frames
+of the missing-manifest case. Default and the 0.5 path both give [324,366,385,441,473,597,1226,1275,1307,1381,1985,2126,2137,2155,2178,2298,2324,2441,2456,2498].
+Checks: full suite 113 passed; py_compile ok; ruff (E9,F,B,BLE,S110, --isolated, py310) clean on the 4 files (B905 fixed with zip strict=True).
+Mutants (scratch copy, only one script changed each): summarize task_index+1 (caught, 3 tests); analyze counts None as a cell (caught); analyze unmatched counts invalid rows too (caught); summarize counts invalid rows as unmatched (caught); sample_ids ignores --split (caught);
+summarize silent drop (caught); analyze cells failing counts unmatched (caught); --suite in-manifest check removed (caught). 8 of 8.
+Decisions: (a) unmatched counts go to stdout, not stderr: they are a number about the table printed beside them, rollout.sbatch/search.sbatch results are read from the job's output and a `> file` redirect of the summary keeps the count with the table; the job's slurm .out holds both streams either way.
+They are not an error exit: ENGINEERING 4 allows "count it and print the count", the rows are valid episodes and stay in the rates. (b) Heading `touched` renamed `raw hits` (matches the dict key raw_hits); the summarize line "touched success but not stable" is unchanged. No RESULTS entry: no past number was mislabelled
+(the old `cells hit` could only differ by one when a valid row was unmatched, which search.py's batch matching, step 0.4, now stops). (c) Seen, left alone: `sample_ids.py --suite <unknown suite>` prints `[]` silently (the base did too); out of this step's text.
+No CLUSTER CHECK needed.

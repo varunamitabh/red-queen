@@ -94,3 +94,47 @@ Decisions: (a) analyze_monitor already resolved each row against its own episode
 without being counted or listed with reasons in this script's output (I3 says they should be reported); left alone because adding a line changes the table
 the step says must stay the same. Worth a later step. (c) The unknown-suite check only applies to valid rows, because invalid rows are not scored.
 Impact: none on reported numbers; logs of complete runs analyse identically. No CLUSTER CHECK.
+
+## 0.4 micro-plan
+Files: redqueen/search_checks.py (new: `refuse_existing_runs`, `match_round_rows`), scripts/hpc/search.py (call both; drop the pool-wide `index`),
+tests/test_t0_search_checks.py (new), docs/IMPLEMENTATION.md (E2 search loop paragraph), docs/RESULTS.md only if numbers change (they do not).
+Invariants/patterns: I5 (attribution by (suite, registry index); a missing or extra row stops the run), I7/P12 (arm dir already holding episodes.jsonl is refused,
+because the recorder's counter restarts at 0 and `collect` would read old rows as this run's outcomes), P8 (nothing skipped), P7 (the logged `task_index`
+is compared with `Scenario.registry_index`, which is task_id - 1; test uses task ids 1102 / 1103 so id and index differ).
+Edge cases: empty batch/empty rows (match, nothing to do), duplicate rows for one scenario (multiset: extra), same index in two suites (suite is part of the key),
+a row with no task_index (named error, not KeyError), rows with a missing suite key, sbatch's DIR already holds search.log (only episodes.jsonl in an ARM dir is refused,
+not the --out directory itself), --arms with one arm (only that arm's dir is checked), an unrelated arm dir that holds episodes.jsonl is not this run's concern.
+Worked example: pool scenario task_id 1103 -> registry_index 1102. Batch = {libero_10/1103, libero_10/1106}; expected multiset {(libero_10,1102),(libero_10,1105)}.
+Rows logged with task_index 1102 and 1105 match. Rows 1102 and 1103 -> missing (libero_10, 1105), unexpected (libero_10, 1103). Rows (libero_goal,1102),(libero_10,1105) ->
+missing (libero_10,1102), unexpected (libero_goal,1102).
+Wiring test: runner script patches `importlib.metadata.entry_points` and `redqueen.lerobot_hooks`, then runpy's the real search.py, so the loop itself is exercised on the laptop.
+Impact: none on logged numbers or format. Runs that used to finish with a missing/extra row now stop; --out with an old arm file is refused.
+
+## 0.4 result
+Files: redqueen/search_checks.py (new: `refuse_existing_runs(root, arms)` raises FileExistsError naming the file; `match_round_rows(batch, rows, where)` raises ValueError
+naming missing/unexpected `suite index`, returns the scenario of each row), scripts/hpc/search.py (refusal right after parse_args, before the language rewrite and any directory is made;
+per-round rows go through match_round_rows; the pool-wide `index` and the by_registry_index import are gone), tests/test_t0_search_checks.py (new, 22 tests), docs/IMPLEMENTATION.md (E2 search loop paragraph).
+Failing first: before the implementation (stubs that check nothing) 18 of 22 failed on behaviour: `DID NOT RAISE ValueError/FileExistsError`, and through the real search.py `assert 0 != 0`
+(a round with a dropped row, an extra in-pool row, a duplicated row, ran to rc 0: the bug). The other-suite case was already stopped by the old pool lookup (rc != 0) but without a round or a named difference, so it failed on the message check.
+Wiring: tests run the real scripts/hpc/search.py through a runner that stubs `importlib.metadata.entry_points` (lerobot-eval) and `redqueen.lerobot_hooks`, 2 rounds x batch 3 on the real loop pool.
+Clean run: 6 rows per arm, sampler_stats totals equal the rows' own outcomes (stand-in succeeds on even indices). Bad round injected at call 0 (round 0 adversary) and call 3 (round 1 uniform).
+Checks: full suite 78 passed; py_compile ok; ruff (E9,F,B,BLE,S110) clean on the three Python files; bash -n search.sbatch ok (unchanged); tests/test_t0_job_scripts.py still passes.
+Mutants (scratch copy outside the worktree, new test file only): set instead of multiset (3 fail); check skipped in round 0 (4 fail); missing rows ignored (3 fail); suite ignored (4 fail);
+task_id instead of registry_index (7 fail); refusal not wired in search.py (1 fail); refusal looks for the wrong file name (2 fail); rows paired with the batch by position, no check (8 fail). All caught. (An earlier round-0 mutant used an undefined name and so crashed everything; redone.)
+Decisions: (a) the refusal duplicates search.sbatch's guard (a `meta.json` test that picks a fresh directory name) for direct runs; the sbatch guard is kept, and the two do not depend on each other.
+(b) only `episodes.jsonl` in the arms being run is refused, as the step says; a leftover `meta.json`/`sampler_stats.json` in --out is still overwritten (they carry no outcomes). (c) the logged
+`task_index` is compared with `Scenario.registry_index` exactly as before (this step adds no new reliance on id - 1 beyond what search.py already had).
+(d) a collected row without `task_index` is a named ValueError, not a KeyError.
+Impact: none on logged numbers or the log format. A run whose round yields a missing/extra row now stops (it used to continue); --out with an old arm log is refused.
+
+CLUSTER CHECK 0.4/search-rows
+PURPOSE: the new exact-match check is only right if real LeRobot logs, for a batch of --env.task_ids [a,b,c] with --eval.n_episodes=1, exactly one episode per id, with `task_index` equal to that id and `suite` equal to the suite name (the
+laptop stand-in assumes this; UNVERIFIED). If LeRobot runs extra episodes or numbers tasks differently, a real round will now stop with "missing"/"unexpected" naming the indices.
+COMMAND: from the repo root on the cluster: sbatch <account/partition/GPU flags> --export=ALL,RQ_ROOT=$RQ_ROOT,ROUNDS=2,BATCH=4,TAG=check04 scripts/hpc/search.sbatch
+RUN LENGTH: 2 rounds x 4 episodes x 2 arms = 16 episodes, about 20 min.
+PASS IF: the job completes; search.log has "round 0 adversary", "round 0 uniform", "round 1 ..." lines and no "do not match the batch"; each arm's episodes.jsonl has 8 rows;
+`python - <<< "import json;print(sorted((r['suite'],r['task_index']) for r in map(json.loads,open('$DIR/adversary/episodes.jsonl'))))"` lists 8 distinct pairs, all suite libero_10.
+FAIL IF: search.log ends with `ValueError: round N <arm>: the episode rows do not match the batch ...`: then the message names which (suite index) was missing or unexpected; compare with the --env.task_ids of that round
+(in search.log or lerobot/roundN) to see whether LeRobot ran extra/fewer episodes or logged another index.
+PASTE BACK: the last 30 lines of search.log, and the printed pairs above.
+Also: running search.py a second time with the same --out must stop at once with "episodes.jsonl already exists".

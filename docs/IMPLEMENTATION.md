@@ -97,7 +97,7 @@ Scenarios come from `redqueen/splits.py`, which can only load the loop pool and 
 - `LiberoEnv.reset` and `LiberoEnv.step` start an episode record, log each step, and replace LIBERO's first-frame success with stable success. The original flag is kept in `info["raw_success"]`. Holding a success for ten steps means the episode has to outlive the frame the predicate first fires on, and LIBERO reports that frame as `done`; the patch therefore terminates on stable success, or on a `done` that does not coincide with the predicate, and never on the predicate itself. It reads the flag `LiberoEnv` already computed rather than evaluating the predicate again — suppressing or repeating that evaluation measurably changes the success rate, for reasons not yet traced to LIBERO's source. A revision that resets inside `step` (lerobot#4152) would destroy the state the hold measures, so it raises instead.
 - SmolVLA's `VLAFlowMatching.sample_actions` draws K action chunks per call from K different noise samples in one batched forward pass. Sample 0 is executed, so the robot behaves exactly as in a normal rollout; all K go to the log for the disagreement score. The mean-pooled VLM prefix features are captured by wrapping `SmolVLMWithExpertModel.forward` itself: `sample_actions` calls `forward` directly, so a forward hook would never fire. A policy call with no captured feature raises.
 
-The hooks assume one environment at a time and synchronous environments. `run_eval.py` enforces both.
+The hooks assume one environment at a time and synchronous environments. `run_eval.py` enforces both. `install()` patches once per process; a second call only switches the recorder, and one with a different `k_samples` raises instead of keeping the first value.
 
 ### Monitor
 
@@ -225,7 +225,7 @@ A Hugging Face token is optional. If `$RQ_ROOT/.hf_token` exists, `env.sh` expor
 - the E2 claim against a simulated oracle: more failures than uniform sampling when one cell is harder, no edge when all cells are equally hard, no budget spent on cells the gate rejects;
 - the hooks' termination rule against a fake `LiberoEnv` (a success has to hold, LIBERO's first-frame `done` does not end the episode) and the guard against a LeRobot revision that resets inside `step`.
 
-The K-sample patch of `sample_actions` and the feature capture are not covered by a test yet (PLAN T0 step 0.5).
+- the K-sample patch of `sample_actions` and the feature capture, against fakes of `VLAFlowMatching` and `SmolVLMWithExpertModel` (`tests/test_t0_hooks_policy.py`): inputs repeated K times along the batch axis, sample 0 returned, a `(K, horizon, action_dim)` chunk logged with the dimension taken from the action feature, the feature equal to the mean-pooled prefix output with only the prefix call captured, a call with no captured feature raising, and `install()` with another `k_samples` raising. The fakes encode how SmolVLA's `forward` is called and what it returns, which is unverified until a cluster run (PROGRESS "Unverified assumptions").
 
 ## Differences from the design
 

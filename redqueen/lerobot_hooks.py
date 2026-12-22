@@ -34,12 +34,13 @@ def _libero_env_class():
 def _sim_state(env) -> np.ndarray | None:
     try:
         return np.asarray(env._env.get_sim_state(), np.float32)
-    except Exception:
+    except Exception:  # noqa: BLE001 - pending PROGRESS U3
         return None
 
 
 _REC: list[EpisodeRecorder] = []
 _INSTALLED = False
+_INSTALLED_K: int | None = None
 
 
 def _rec() -> EpisodeRecorder:
@@ -52,11 +53,16 @@ def set_recorder(rec: EpisodeRecorder) -> None:
 
 
 def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
-    global _INSTALLED
-    set_recorder(rec)
+    global _INSTALLED, _INSTALLED_K
     if _INSTALLED:  # patching twice would double-wrap every call
+        if k_samples != _INSTALLED_K:
+            raise ValueError(
+                f"lerobot_hooks.install already patched sample_actions with k_samples={_INSTALLED_K}; "
+                f"refusing k_samples={k_samples}, which would silently keep the first value")
+        set_recorder(rec)
         return
-    _INSTALLED = True
+    set_recorder(rec)
+    _INSTALLED, _INSTALLED_K = True, k_samples
     LiberoEnv = _libero_env_class()
     orig_reset, orig_step = LiberoEnv.reset, LiberoEnv.step
 
@@ -73,7 +79,7 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
         suite = os.path.basename(os.path.dirname(getattr(self, "_task_bddl_file", "") or "x/x"))
         try:
             solved = bool(self._env.check_success())
-        except Exception:
+        except Exception:  # noqa: BLE001 - pending PROGRESS U3
             solved = False
         self._rq_tracker = _rec().start(
             {"suite": suite, "task_index": int(self.task_id), "task_name": self.task,
@@ -125,7 +131,7 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
             if captured.get("want") and embs[0] is not None and embs[1] is None:
                 captured["f"] = embs[0][0].detach().float().mean(dim=0)
                 captured["want"] = False
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - pending PROGRESS U3
             pass
         return out
 

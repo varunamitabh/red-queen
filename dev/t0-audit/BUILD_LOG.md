@@ -138,3 +138,62 @@ FAIL IF: search.log ends with `ValueError: round N <arm>: the episode rows do no
 (in search.log or lerobot/roundN) to see whether LeRobot ran extra/fewer episodes or logged another index.
 PASTE BACK: the last 30 lines of search.log, and the printed pairs above.
 Also: running search.py a second time with the same --out must stop at once with "episodes.jsonl already exists".
+
+## 0.5 micro-plan
+Files: tests/test_t0_hooks_policy.py (new, 14 tests), tests/test_core.py (`_hooks_on` takes optional vla_cls/vlm_cls/k_samples and saves/restores `_INSTALLED_K`; defaults unchanged),
+redqueen/lerobot_hooks.py (re-install check; `# noqa: BLE001[, S110] - pending PROGRESS U3` on the three blind excepts; nothing else), docs/IMPLEMENTATION.md (Tests section, hooks paragraph).
+At risk: I9 (K chunks, sample 0 executed), P1 (capture must fire, raise on empty), P8 (the swallowing excepts stay, noqa only), I6 (K is recorded, so a silently kept first K would mislabel rows).
+Edge cases: K=1, explicit noise with K>1, B=2 (to tell `repeat_interleave` from `repeat`), no action_feature (default 7), forward never called / suffix-only / unreadable prefix output, denoise calls after the prefix, re-install same K / other K.
+Worked example: B=2, K=3. State rows s0,s1 -> batched rows [s0,s0,s0,s1,s1,s1] (index tensor [0,0,0,1,1,1]); fake action [row,h,d] = 10000*state0 + 100*row + 10*h + d, so executed chunks are
+rows 0 and 3 (state0 1.0 and 4.0), logged chunk is rows 0..2 only, shape (3,3,6) with D_PAD 9 -> D_ACT 6. Prefix_out[row,t,h] = 1000*row + 10*t + h; the feature is row 0 mean over 4 tokens = 15 + h.
+Impact: none (re-install with a different k_samples used to be ignored; run_eval.py and search.py each call install once).
+
+## 0.5 result
+Failing first: with the tests and the `_hooks_on` extension in place and the code unchanged, 13 of 14 passed and the re-install test failed on behaviour (`DID NOT RAISE ValueError`). The other 13 test existing,
+unchanged behaviour (regression tests); their power is shown by the mutants below, not by failing first.
+Code: install() refuses (ValueError naming both k_samples) when already installed with another K, before touching the recorder; same K still just switches the recorder. New module state `_INSTALLED_K`.
+Checks: full suite 92 passed; py_compile ok on lerobot_hooks.py, test_core.py, the new test; ruff (E9,F,B,BLE,S110, --isolated, py310) clean on the three files (it was 4 errors on lerobot_hooks.py before the noqa).
+Mutants (scratch copy outside the worktree, only lerobot_hooks.py changed): execute sample 1 (caught); no repeat_interleave on lang_masks (caught); `repeat` tiling instead of interleave (caught); feature from the last row (caught);
+sum instead of mean (caught); action dim hard-coded 7 (caught); re-install silently keeps first K (caught); capture the suffix call (caught); no raise on missing feature (caught, suffix-only case); log only sample 0 (caught);
+same-K re-install falls through to double wrap (caught); same-K re-install keeps the old recorder (caught). 12 of 12.
+Decisions: (a) tests import torch (installed in /opt/anaconda3, 2.5.1) for real `repeat_interleave`/reshape semantics; torch is not in ENGINEERING 3.1's package list, so a machine without it fails the module loudly, not skipped.
+(b) fakes' claims are in the test module docstring; the forward call pattern and return shape are UNVERIFIED (CLUSTER CHECK 0.5/features shows only that a prefix feature was captured, not the call pattern), action_feature semantics and the default 7 also UNVERIFIED.
+(c) the swallowing `except Exception` in the capture is pinned by one test (unreadable prefix output -> RuntimeError from the empty-capture check), so narrowing it under U3 must keep that path.
+No bug exposed in the hooks.
+
+CLUSTER CHECK 0.5/features
+PURPOSE: what the pasted lines can show about the real policy, and nothing more: (1) the dim of the logged K chunks equals the dim of the actions the simulator received (the second dimension of
+`actions` on the same check_logs `features ... actions ... state` line), so the cut of the model's padded output to `action_feature.shape[0]` (or the default 7) did not drop or invent action dimensions;
+(2) the prefix hook captured one feature row per policy call, with one hidden size throughout, finite and non-zero (so the prefix call did arrive with the expected output at least in shape);
+(3) the K chunks of a call differ (disagreement max > 0), so the K rows differ by something other than the call; (4) the horizon is stable across episodes and at least NAS=10.
+STAYS UNVERIFIED after this check, and the test docstring keeps it so: the forward call pattern (`forward` called once on the prefix, then once per denoising step; nothing here counts calls, only
+that a prefix output was captured); the padded dim the model returns (never printed; only that the cut result matches the executed action dim); that `config.action_feature` exists and is what supplied
+the dim rather than the default 7 (the dim is not logged from the config; do not add a print for it); SmolVLA's default chunk_size of 50 (the horizon is recorded, not asserted).
+COMMAND (repo root on the cluster; `scripts/hpc/rollout.sbatch` reads SPLIT, N, SEED, NAS, K, TAG; this is a single shard, no --array):
+  sbatch <account/partition/GPU flags> --export=ALL,RQ_ROOT=$RQ_ROOT,SPLIT=loop_pool,N=20,K=4,TAG=cc05 scripts/hpc/rollout.sbatch
+The job itself runs `python scripts/check_logs.py "$DIR"` (a failed check fails the job) and `scripts/summarize_rollouts.py`, where DIR=$RQ_OUT/rollouts/cc05/shard0 (if $DIR/episodes.jsonl already exists, rollout.sbatch appends `.$(date +%s)`, a Unix timestamp such as shard0.1766400000, so a rerun never mixes with old rows).
+RUN LENGTH: 20 episodes of up to 520 steps. Calibration measured about 27 s per episode at n_action_steps=10 (RESULTS, calibration table), so about 10 min of episodes plus model load, and K=4 sampling adds
+cost that was not measured: expect 15 to 30 min; the sbatch limit is 12 h.
+PASS IF (judged from the PASTE BACK lines below; check_logs prints, per episode, a label line `<file>  task T  steps S  success X`, then `  chunks (calls, K, horizon, dim)`, then
+`  features (calls, hidden)  actions (steps, adim)  state (...)`, then `  calls N, K k, horizon H, dim D`, then `  disagreement: min .. median .. max ..`):
+  - the job exits 0 (the paste has the `wall=...s` line and the `OK:` verdict; a missing prefix feature makes the job die, and then the tail of eval.log is pasted instead);
+  - in every episode K = 4 on its `calls` line, and the chunk dim D equals adim, the second number of `actions` on that episode's `features ... actions ... state` line (7 for LIBERO), and D and adim are the
+    same in all episodes (adim is the dim of the actions sent to the simulator, so it does not come from the hook's cut);
+  - in every episode the first number of `features` equals that episode's `calls` N, and the second number (hidden size) is the same in all episodes;
+  - the horizon H is the same on every `calls` line and H >= 10 (NAS); record H, do not compare it with 50;
+  - check_logs ends with "OK: logs carry chunks, features and state" and no problem line, and its `checked 20 of 20 episodes` line shows every episode was checked. The OK verdict is what shows disagreement max
+    > 0 (1e-6 in check_logs) in every episode and features non-zero and finite in every episode; the disagreement lines of the first two episodes are pasted only so the size of the spread can be read.
+FAIL IF: the job dies with "no VLM prefix features captured" or a ValueError from install/hooks; check_logs prints any "<file>: <problem>" line, namely "no VLM features captured", "<n> feature rows for <m> calls",
+"features are zero or non-finite", "all <k> chunks identical, sampling is not varying the noise", "only <k> chunk per call, no disagreement signal", "chunks should be (calls, K, horizon, dim)", "<s> steps over <c> calls
+exceeds the horizon", "<n> states for <m> actions", "file has no ...", "cannot read (...)", "missing"; or the verdict is not OK; "checked" shows fewer episodes than 20; K is not 4 in any episode; D differs from adim in
+any episode, or D or adim differs between episodes; H differs between episodes or is below 10; the hidden size differs between episodes.
+PASTE BACK: run in the directory you submitted from (slurm-rq-roll-*.out is written there, from `#SBATCH --output=slurm-%x-%A_%a.out`; if more than one exists, name the right file instead of the newest):
+    F=$(ls -t slurm-rq-roll-*.out | head -1); echo "$F"; grep -hE '^(shard |wall=|checked |OK:|FAILED)|  task [0-9]+  steps|^  (calls|features) ' "$F"; grep -hE '^  (chunks|disagreement)' "$F" | head -4; grep -hA30 '^FAILED' "$F"
+  The first grep gives the DIR line (`shard 0/1: 20 variants -> $DIR`), `wall=`, then for EVERY episode its label line and its `features ... actions ... state` and `calls ... K ... horizon ... dim` lines, then the `checked`
+  line and the verdict; the second gives the `chunks` and `disagreement` lines of the first two episodes only (they alternate, two per episode); the third gives the problem lines when the verdict is FAILED.
+  If the job failed before check_logs ran, instead paste `tail -60 $DIR/eval.log` (rollout.sbatch already prints it into the slurm output file, so `tail -80 "$F"` is enough).
+NOTE: the command is meant to be the planned 20-id rerun in PROGRESS, so one job can serve both; its success count then answers the rerun question and this block only judges shapes and spread. RESULTS
+2026-12-02 gives only N=20 and "the same twenty ids as diagnose.sbatch"; it does not record SEED, NAS or K. The ids are the same: I ran on the laptop (no simulator needed) `sample_ids.py --n 20 --seed 0`
+(what diagnose.sbatch runs as LONG) and `sample_ids.py --split loop_pool --seed 0 --shard 0/1 --n 20` (what rollout.sbatch runs with N=20 and its defaults SEED=0, shard 0/1): byte-identical output,
+[324,366,385,441,473,597,1226,1275,1307,1381,1985,2126,2137,2155,2178,2298,2324,2441,2456,2498]. SEED=0, NAS=10 and K=4 are rollout.sbatch defaults; K=4 is the default the 12-02 run most likely used (RESULTS
+does not say), and K matters little for comparing a 20-episode success rate.

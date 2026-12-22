@@ -428,8 +428,12 @@ def _fake_libero_env(self_reset: bool, script):
 
 
 @contextlib.contextmanager
-def _hooks_on(env_cls, recorder):
-    """Installs the lerobot patches against env_cls, with lerobot itself faked out."""
+def _hooks_on(env_cls, recorder, vla_cls=None, vlm_cls=None, k_samples=1):
+    """Installs the lerobot patches against env_cls, with lerobot itself faked out.
+
+    vla_cls / vlm_cls replace the stub VLAFlowMatching / SmolVLMWithExpertModel when a test
+    needs the policy patches to run against something that behaves like the real classes.
+    """
     from redqueen import lerobot_hooks
 
     def module(name, **attrs):
@@ -441,20 +445,22 @@ def _hooks_on(env_cls, recorder):
         "lerobot.envs.libero": module("lerobot.envs.libero", LiberoEnv=env_cls),
         "lerobot.policies.smolvla.modeling_smolvla": module(
             "lerobot.policies.smolvla.modeling_smolvla",
-            VLAFlowMatching=type("VLAFlowMatching", (), {"sample_actions": lambda *a, **k: None})),
+            VLAFlowMatching=vla_cls or type(
+                "VLAFlowMatching", (), {"sample_actions": lambda *a, **k: None})),
         "lerobot.policies.smolvla.smolvlm_with_expert": module(
             "lerobot.policies.smolvla.smolvlm_with_expert",
-            SmolVLMWithExpertModel=type("SmolVLMWithExpertModel", (), {"forward": lambda *a, **k: None})),
+            SmolVLMWithExpertModel=vlm_cls or type(
+                "SmolVLMWithExpertModel", (), {"forward": lambda *a, **k: None})),
     }
     saved = {k: sys.modules.get(k) for k in fakes}
     sys.modules.update(fakes)
-    was_installed = lerobot_hooks._INSTALLED
+    was_installed, was_k = lerobot_hooks._INSTALLED, lerobot_hooks._INSTALLED_K
     lerobot_hooks._INSTALLED = False
     try:
-        lerobot_hooks.install(recorder, k_samples=1)
+        lerobot_hooks.install(recorder, k_samples=k_samples)
         yield
     finally:
-        lerobot_hooks._INSTALLED = was_installed
+        lerobot_hooks._INSTALLED, lerobot_hooks._INSTALLED_K = was_installed, was_k
         for name, mod in saved.items():
             if mod is None:
                 sys.modules.pop(name, None)

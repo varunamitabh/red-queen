@@ -17,7 +17,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Next steps
 
-**Approved:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Worktree `.worktrees/t0-audit`, branch `rq-t0-audit`, base `119c85d`. **All six steps PASS and committed (head `67fb44e`).** Waiting on CLUSTER CHECKs T0/0.4 search-rows and T0/0.5 features (BUILD_LOG), then the user's merge decision.
+**Approved:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Worktree `.worktrees/t0-audit`, branch `rq-t0-audit`, base `119c85d`. **All six steps PASS and committed (head `67fb44e`).** CLUSTER CHECKs T0/0.4 search-rows (`check04`) and T0/0.5 features (`cc05`) confirmed by the user 2026-12-22. Gate T0 met; waiting on the user's merge decision.
 
 **Proposed, waiting for the user's yes:**
 
@@ -39,10 +39,10 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | The installed LeRobot revision does not reset inside `step` (lerobot#4152) | the reset guard | the guard never fired on the 2026-12-02 run (RESULTS) |
 | `--env.task_ids` index = task id − 1 | `Scenario.registry_index` | "checked on the cluster for id 1 → index 0" (code comment); one id only |
 | `SmolVLMWithExpertModel.forward` returns `[prefix_out, None]` on the prefix call | feature capture | open: fixed after RESULTS 2026-12-01; confirm `check_logs.py` reports features on the next run |
-| LeRobot logs exactly one row per `--env.task_ids` entry, with `task_index` equal to that id and `suite` equal to the suite name | `redqueen/search_checks.py` round check (T0/0.4); its stubs are labelled UNVERIFIED | open: CLUSTER CHECK T0/0.4 search-rows |
-| The logged action dim is `action_feature.shape[0]` of the real SmolVLA config (the hooks fall back to 7 when it is absent) | `lerobot_hooks` K-sample patch; tests in T0/0.5 | open: CLUSTER CHECK T0/0.5 features |
-| `sample_actions` returns `(batch, horizon, padded dim)`, and SmolVLA's chunk horizon is 50 | T0/0.5 fakes | open: CLUSTER CHECK T0/0.5 features (horizon equal across episodes and ≥ NAS) |
-| The K rows of one call differ only by their noise sample | disagreement score; T0/0.5 fakes | open: CLUSTER CHECK T0/0.5 features (disagreement > 0) |
+| LeRobot logs exactly one row per `--env.task_ids` entry, with `task_index` equal to that id and `suite` equal to the suite name | `redqueen/search_checks.py` round check (T0/0.4); its stubs are labelled UNVERIFIED | closed 2026-12-22: CHECK T0/0.4 `check04`, 8 rows per arm, the per-round multiset check never raised, `analyze_search` unmatched 0 in both arms |
+| The logged action dim is `action_feature.shape[0]` of the real SmolVLA config (the hooks fall back to 7 when it is absent) | `lerobot_hooks` K-sample patch; tests in T0/0.5 | closed 2026-12-22: CHECK T0/0.5 `cc05`, dim 7 = actions dim 7 in all 20 episodes |
+| `sample_actions` returns `(batch, horizon, padded dim)`, and SmolVLA's chunk horizon is 50 | T0/0.5 fakes | closed 2026-12-22: CHECK T0/0.5 `cc05`, `chunks (52, 4, 50, 7)`, horizon 50 in all 20 episodes |
+| The K rows of one call differ only by their noise sample | disagreement score; T0/0.5 fakes | closed 2026-12-22: CHECK T0/0.5 `cc05`, disagreement min 0.018–0.068 on the two episodes printed, never 0 |
 | One extra `check_success()` at reset does not change the episode | validity gate | open (U1) |
 
 ## Decisions already made by the user (do not re-ask)
@@ -62,6 +62,6 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | T0/0.1 | `09fae83` (rq-t0-audit) | FAIL (behavioural exit-code tests missing; `\|\| true` without reason), then PASS; 39 tests, 7 reviewer mutants caught | none | Textual `\|\| true` ban kept as a cheap guard; behavioural sbatch tests (stub `python`, stub `env.sh`) prove P8. Shell control flow only; SLURM not exercised. |
 | T0/0.2 | `3946326` (rq-t0-audit) | PASS; 49 tests, 4 reviewer mutants caught | none | All rows checked by default; each row resolved against its own `episodes.jsonl` dir. Also reports a missing array, an unreadable npz (narrow `UNREADABLE` tuple) and an empty `episodes.jsonl`. `--max-episodes` caps in sorted-path order (first arm only). Raised U5. |
 | T0/0.3 | `ed66ef2` (rq-t0-audit) | PASS; 56 tests, 4 of 5 reviewer mutants caught (distinct-name dedupe survived: nit) | none | Missing npz → count + paths, exit 1, before any table; unknown suite → ValueError; complete-run stdout byte-identical to base. Invalid rows still dropped uncounted (I3), deferred to a follow-up in PLAN. |
-| T0/0.4 | `dee0358` (rq-t0-audit) | PASS; 78 tests, 4 reviewer mutants caught | **pending** (search-rows) | New `redqueen/search_checks.py`: multiset match of each round's rows to its batch; `--out` with an arm `episodes.jsonl` refused (duplicates the `search.sbatch` guard on purpose: D-07). No new reliance on id − 1. |
-| T0/0.5 | `59f60f1` (rq-t0-audit) | FAIL ×3 on the CLUSTER CHECK block only (code and tests passed every review), PASS on the 4th try with the user's yes after the 2nd and 3rd FAILs; 92 tests | **pending** (features; doubles as the 20-id rerun) | 14 tests for the K-sample patch and prefix-feature capture; `install()` with a different K raises; U3 noqa comments only. New Tier L tests import torch (D-08). |
+| T0/0.4 | `dee0358` (rq-t0-audit) | PASS; 78 tests, 4 reviewer mutants caught | PASS 2026-12-22 (`check04`) | New `redqueen/search_checks.py`: multiset match of each round's rows to its batch; `--out` with an arm `episodes.jsonl` refused (duplicates the `search.sbatch` guard on purpose: D-07). No new reliance on id − 1. |
+| T0/0.5 | `59f60f1` (rq-t0-audit) | FAIL ×3 on the CLUSTER CHECK block only (code and tests passed every review), PASS on the 4th try with the user's yes after the 2nd and 3rd FAILs; 92 tests | PASS 2026-12-22 (`cc05`; 20 of 20 checked, OK) | 14 tests for the K-sample patch and prefix-feature capture; `install()` with a different K raises; U3 noqa comments only. New Tier L tests import torch (D-08). |
 | T0/0.6 | `67fb44e` (rq-t0-audit) | PASS; 113 tests, 10 reviewer mutants caught; `sample_ids.py` byte-identical to base on 9 argument sets | none | Unmatched rows counted on stdout, exit 0 (§4). `analyze_search` heading `touched` → `raw hits`, new `unmatched` column; no consumers, no past number changes meaning. A manifest key missing from the registry now raises. |

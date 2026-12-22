@@ -12,7 +12,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 - Code base: `661b135` on `main` (T0 merged 2026-12-22). 113 tests pass locally in about 10 s; the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
-- **Cluster:** the 20-id rerun ran on 2026-12-22 (`cc05`, RESULTS 2026-12-22): 0/20 again, and 0 touched success, against 4/20 unhooked on the same ids. The hooked policy never reaches the goal, so the hooks are the main suspect. E1 and E2 results so far are all discarded; E2 cannot be measured until this is explained.
+- **Cluster:** `cc05` (2026-12-22) scored 0/20 with 0 touched success. It did not use the same ids as the unhooked 4/20 run: 15 of 20 are shared (RESULTS 2026-12-22, correction). Whether the hooks lower the success rate is untested. E1 and E2 results so far are all discarded.
 - Harness committed on `main` as `119c85d`. T0 worktree created from it.
 
 ## Next steps
@@ -21,11 +21,11 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Proposed, waiting for the user's yes:**
 
-1. **Find why the hooked policy scores 0/20 where unhooked scores 4/20** on the same twenty ids (RESULTS 2026-12-22). U1 (the extra `check_success` at reset) is one candidate; the K-sample patch and the feature-capture wrapper are others. Needs a plan and the user's yes before any step.
+1. **T1: do the logging hooks change the success rate?** (PLAN T1, drafted 2026-12-22). Step 1.1 is a read of old files by the user, with no GPU time; 1.2 is code; 1.3 is one cluster job of about 2 h.
 
 ## Open questions for the user
 
-- **U1** — `lerobot_hooks.reset` calls `self._env.check_success()` to fill the validity gate's "solved before the policy acted". That is one extra predicate evaluation per episode, and RESULTS 2026-12-02 found that adding or suppressing evaluations inside `step` changes the success rate (cause not traced). It also swallows any exception as "not solved", which silently disables that gate check. The pre-fix E2 run (about 20% touching success) already had this call, so it is not the cause of the 0/20. Options: keep it and confirm with a CLUSTER CHECK (same ids with and without it), or take "solved at reset" from LeRobot's own reset info if it carries it. Either way the exception should become an invalid reason, not `False`.
+- **U1** — `lerobot_hooks.reset` calls `self._env.check_success()` to fill the validity gate's "solved before the policy acted". That is one extra predicate evaluation per episode, and whether extra evaluations affect the success rate is untested (the RESULTS 2026-12-02 claim that they do is withdrawn, see the 2026-12-22 correction). It also swallows any exception as "not solved", which silently disables that gate check. The pre-fix E2 run (about 20% touching success) already had this call, so it is not the cause of the 0/20. Options: keep it and confirm with a CLUSTER CHECK (same ids with and without it), or take "solved at reset" from LeRobot's own reset info if it carries it. Either way the exception should become an invalid reason, not `False`.
 - **U2** — `analyze_monitor.py` fits the conformal threshold on the successful episodes and then counts false alarms on those same episodes, so the false-alarm count is in-sample and bounded by construction (P14). DESIGN E1 asks for a task-level split. Change the analysis to fit on some tasks and evaluate on others? This changes what the reported E1 numbers mean.
 - **U3** — `_sim_state` and the VLM feature capture in `lerobot_hooks.py` swallow every exception (`except Exception`). A missing state is caught later by `check_logs.py`, and a missing feature raises, so neither is silent end to end. Narrow them to the exceptions actually expected (needs the LeRobot source or a Tier C run to know which), or leave them with a comment saying why?
 - **U5** — Since T0/0.2, `check_logs.py` checks every row, and a crashed episode is logged with empty chunks (shape `(0,)`), so one crashed episode in a 400-episode shard now fails `rollout.sbatch` after the rollout has finished and before the summary (the episodes stay on disk). Keep that, or have the checker count crashed rows and report them without failing the job?

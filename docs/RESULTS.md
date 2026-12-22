@@ -2,6 +2,19 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-22: Correction, the 4/20 and the 0/20 runs did not use the same twenty ids
+
+**What was wrong.** The two entries below say the 0/20 runs repeated the ids that scored 4/20 unhooked. They did not. `157a3ce` (2026-11-30) changed the draw order in `scripts/sample_ids.py`, after the 2026-11-13 diagnostic. Running the sampler at both commits with `--n 20 --seed 0` gives sets that share 15 ids. Only in the old set: 1364, 1373, 1393, 1416, 2467. Only in the new set: 385, 597, 1985, 2137, 2298. This assumes the November run used the committed sampler; its `eval_info.json` will confirm that (PLAN T1, step 1.1).
+
+**What this withdraws.**
+
+- "The hooked policy never reaches the goal" is false. In `check04` one adversary episode reached the goal and held it (1 raw hit, 7 failures in 8 valid episodes).
+- "The hooks are the main suspect" is not supported. The pre-fix E2 run already had the reset check, the K-sample patch, the feature capture and a step patch, and about 20% of its episodes touched success. Reading the code since then finds no change that acts before the first success.
+- The 2026-12-02 claim that hiding the predicate lowered the success rate is not supported either. Its p of 0.012 treated 20% as a known rate. Fisher's exact test on 0/20 against 4/20 gives p = 0.11 two-sided, and the ids differed.
+- The two 0/20 runs are not independent evidence. They share ids, K and, as far as we know, the seed, so they are not 0/40.
+
+**Where that leaves it.** Nobody has run hooked and unhooked on the same scenarios. PLAN T1 proposes that comparison.
+
 ## 2026-12-22: Rerun of the twenty ids still scores 0/20; T0 cluster checks pass
 
 **Run.** Two small runs on branch `rq-t0-audit` (`67fb44e`). `rollout.sbatch` with `SPLIT=loop_pool N=20 K=4 TAG=cc05` used the same twenty LIBERO-10 ids as 2026-12-02 and took 689 s. `search.sbatch` with `ROUNDS=2 BATCH=4 TAG=check04` took 8 episodes per arm.

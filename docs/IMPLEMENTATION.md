@@ -39,7 +39,7 @@ flowchart TD
 
 1. `build_exam.py` reads the LIBERO-plus task metadata and splits the scenarios into sealed exam tiers, a validation split and a loop pool. It writes the manifest and its hash once and refuses to overwrite them.
 2. `sample_ids.py` draws scenario indices from the loop pool or the validation split. It cannot reach the sealed tiers. Draws are spread round-robin over (family, level) cells so even a small sample covers every in-loop family, and they can be split into shards for SLURM job arrays.
-3. `rollout.sbatch` runs `run_eval.py` on one shard.
+3. `rollout.sbatch` runs `run_eval.py` on one shard, then `check_logs.py` on it; a failed check fails the job.
 4. `run_eval.py` applies the project's protocol to LeRobot's `lerobot-eval` in the same Python process: it cleans instructions, installs the logging hooks, forces settings the hooks depend on, then hands control to `lerobot-eval`.
 5. The hooks feed every step and every policy call to `EpisodeRecorder`, which applies the oracle and writes one compressed `.npz` per episode plus a row in `episodes.jsonl`.
 6. The analysis scripts read those files. They run on any machine with numpy; no simulator is needed.
@@ -153,9 +153,9 @@ The timestep baseline is divided by the suite's step limit, not by the episode's
 | `render_check.py` | Confirms MuJoCo renders headless and PyTorch sees the GPU. |
 | `smoke.sbatch` | Rendering check (EGL, falling back to OSMesa), asset check, and one full offline episode with its wall time. |
 | `calibrate.sbatch` | The same 20 loop-pool variants at several re-planning rates, for seconds per episode and baseline success. |
-| `diagnose.sbatch` | The instruction-suffix diagnostic described in [RESULTS.md](RESULTS.md). |
+| `diagnose.sbatch` | The instruction-suffix diagnostic described in [RESULTS.md](RESULTS.md). Only the `obj_raw` arm passes `--raw-language`; the other two arms use `run_eval.py`'s default cleaning. |
 | `rollout.sbatch` | Logged rollouts over a SLURM job array. Settings by environment variable: `SPLIT`, `N`, `SEED`, `NAS` (n_action_steps), `K` (chunks per call), `TAG`. Each shard writes to its own directory and never overwrites an earlier run. |
-| `search.sbatch` | E2. Settings by environment variable: `ROUNDS`, `BATCH` (episodes per arm per round), `SEED`, `NAS`, `K`, `SUITE`, `ARMS`, `TAG`. Checks the logs and runs the E2 analysis when the search finishes. |
+| `search.sbatch` | E2. Settings by environment variable: `ROUNDS`, `BATCH` (episodes per arm per round), `SEED`, `NAS`, `K`, `SUITE`, `ARMS`, `TAG`. Checks the logs of every arm and runs the E2 analysis when the search finishes, then exits non-zero if any arm's check failed. |
 | `search.py` | The E2 search loop: both arms, one process, alternating rounds (see below). |
 | `run_eval.py` | `lerobot-eval` with the project's protocol applied in-process (see below). |
 | `summarize_eval.py` | One line per LeRobot `eval_info.json`: successes, interval, seconds per episode, failed task indices. |

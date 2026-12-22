@@ -20,7 +20,7 @@ LONG=$(python scripts/sample_ids.py --n 20 --seed 0)
 OBJ=$(eval python scripts/sample_ids.py $OBJ_ARGS)
 eval python scripts/sample_ids.py $OBJ_ARGS --table
 
-run() {  # label suite ids [--clean-language]
+run() {  # label suite ids [--raw-language]; instructions are cleaned unless --raw-language is passed
   local label=$1 suite=$2 ids=$3; shift 3
   SECONDS=0
   python scripts/hpc/run_eval.py "$@" \
@@ -33,11 +33,11 @@ run() {  # label suite ids [--clean-language]
     --eval.n_episodes=1 \
     --output_dir="$OUT/$label" > "$OUT.$label.log" 2>&1 || { tail -40 "$OUT.$label.log"; exit 1; }
   echo "$label wall=${SECONDS}s"
-  grep -m1 "clean-language" "$OUT.$label.log" || true
+  grep -m1 "clean-language" "$OUT.$label.log" || true  # the raw arm prints no such line
   python scripts/hpc/summarize_eval.py "$OUT/$label/eval_info.json" --label "$label"
   echo "INSTRUCTIONS $label: $(head -c 600 "$OUT/$label/task_descriptions.json" | tr '\n' ' ')"
 }
-run obj_raw    libero_object "$OBJ"
-run obj_clean  libero_object "$OBJ" --clean-language
-run long_clean libero_10     "$LONG" --clean-language
+run obj_raw    libero_object "$OBJ" --raw-language
+run obj_clean  libero_object "$OBJ"
+run long_clean libero_10     "$LONG"
 echo "videos: $OUT/*/videos"

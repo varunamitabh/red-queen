@@ -37,5 +37,6 @@ python scripts/hpc/run_eval.py --log-dir "$DIR" --k-samples "$K" --run-tag "$TAG
   --eval.n_episodes=1 \
   --output_dir="$DIR/lerobot" > "$DIR/eval.log" 2>&1 || { tail -60 "$DIR/eval.log"; exit 1; }
 echo "wall=${SECONDS}s"
-grep -m2 "clean-language\|red-queen logging" "$DIR/eval.log" || true
+grep -m2 "clean-language\|red-queen logging" "$DIR/eval.log" || true  # banner lines are informational; absence is not an error
+python scripts/check_logs.py "$DIR"   # a failed check fails the job (set -e)
 python scripts/summarize_rollouts.py "$DIR"

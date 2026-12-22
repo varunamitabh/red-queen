@@ -31,7 +31,10 @@ python scripts/hpc/search.py --out "$DIR" --rounds "$ROUNDS" --batch "$BATCH" \
   --nas "$NAS" --k-samples "$K" > "$DIR/search.log" 2>&1 \
   || { tail -60 "$DIR/search.log"; exit 1; }
 echo "wall=${SECONDS}s"
-grep -E "^(pool|round|clean-language)" "$DIR/search.log" || true
+grep -E "^(pool|round|clean-language)" "$DIR/search.log" || true  # banner lines are informational; absence is not an error
 
-for ARM in $ARMS; do python scripts/check_logs.py "$DIR/$ARM" || true; done
+# Every arm is checked and the analysis always runs, then a failed check fails the job.
+FAILED_ARMS=""
+for ARM in $ARMS; do python scripts/check_logs.py "$DIR/$ARM" || FAILED_ARMS="$FAILED_ARMS $ARM"; done
 python scripts/analyze_search.py "$DIR"
+[ -z "$FAILED_ARMS" ] || { echo "check_logs.py failed for:$FAILED_ARMS ($DIR)" >&2; exit 1; }

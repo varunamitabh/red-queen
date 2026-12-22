@@ -40,6 +40,9 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | `--env.task_ids` index = task id − 1 | `Scenario.registry_index` | "checked on the cluster for id 1 → index 0" (code comment); one id only |
 | `SmolVLMWithExpertModel.forward` returns `[prefix_out, None]` on the prefix call | feature capture | open: fixed after RESULTS 2026-12-01; confirm `check_logs.py` reports features on the next run |
 | LeRobot logs exactly one row per `--env.task_ids` entry, with `task_index` equal to that id and `suite` equal to the suite name | `redqueen/search_checks.py` round check (T0/0.4); its stubs are labelled UNVERIFIED | open: CLUSTER CHECK T0/0.4 search-rows |
+| The logged action dim is `action_feature.shape[0]` of the real SmolVLA config (the hooks fall back to 7 when it is absent) | `lerobot_hooks` K-sample patch; tests in T0/0.5 | open: CLUSTER CHECK T0/0.5 features |
+| `sample_actions` returns `(batch, horizon, padded dim)`, and SmolVLA's chunk horizon is 50 | T0/0.5 fakes | open: CLUSTER CHECK T0/0.5 features (horizon equal across episodes and ≥ NAS) |
+| The K rows of one call differ only by their noise sample | disagreement score; T0/0.5 fakes | open: CLUSTER CHECK T0/0.5 features (disagreement > 0) |
 | One extra `check_success()` at reset does not change the episode | validity gate | open (U1) |
 
 ## Decisions already made by the user (do not re-ask)
@@ -60,3 +63,4 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | T0/0.2 | `3946326` (rq-t0-audit) | PASS; 49 tests, 4 reviewer mutants caught | none | All rows checked by default; each row resolved against its own `episodes.jsonl` dir. Also reports a missing array, an unreadable npz (narrow `UNREADABLE` tuple) and an empty `episodes.jsonl`. `--max-episodes` caps in sorted-path order (first arm only). Raised U5. |
 | T0/0.3 | `ed66ef2` (rq-t0-audit) | PASS; 56 tests, 4 of 5 reviewer mutants caught (distinct-name dedupe survived: nit) | none | Missing npz → count + paths, exit 1, before any table; unknown suite → ValueError; complete-run stdout byte-identical to base. Invalid rows still dropped uncounted (I3), deferred to a follow-up in PLAN. |
 | T0/0.4 | `dee0358` (rq-t0-audit) | PASS; 78 tests, 4 reviewer mutants caught | **pending** (search-rows) | New `redqueen/search_checks.py`: multiset match of each round's rows to its batch; `--out` with an arm `episodes.jsonl` refused (duplicates the `search.sbatch` guard on purpose: D-07). No new reliance on id − 1. |
+| T0/0.5 | not committed | FAIL ×2. Code and tests passed both reviews (92 tests; the `lerobot_hooks.py` diff is only the re-install check and the U3 noqa comments); both FAILs were on the CLUSTER CHECK block in BUILD_LOG | — | **Stopped for the user** (ENGINEERING §11.2.4). Remaining blockers: PASS IF must compare chunk dim with the `actions` dim on the same line; PURPOSE overclaims; horizon rule unsourced; NOTE misquotes RESULTS 2026-12-02. |

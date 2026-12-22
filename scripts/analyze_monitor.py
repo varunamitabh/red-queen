@@ -9,6 +9,9 @@ Reports, for each score and for the timestep baseline:
                      baseline scores 0.5 here by construction, so anything above 0.5 is
                      information the clock does not carry.
 A score that beats the baseline naively but not time-matched has learned the clock.
+
+Exits non-zero, before any table, if a valid row names an .npz that does not exist: dropping it
+would change the AUROC sample without saying so. An unknown suite is an error, not a 520-step limit.
 """
 import argparse
 import json
@@ -32,14 +35,19 @@ p.add_argument("--at", nargs="+", type=int, default=[50, 100, 150, 200, 300])
 a = p.parse_args()
 
 root = Path(a.dir)
-episodes, failed = [], []
+episodes, failed, missing, n_valid = [], [], [], 0
 for jl in sorted(root.rglob("episodes.jsonl")):
     for line in open(jl):
         row = json.loads(line)
         if not row["valid"]:
             continue
-        path = jl.parent / row["file"]
+        n_valid += 1
+        if row["suite"] not in SUITE_MAX_STEPS:
+            raise ValueError(f"unknown suite {row['suite']!r} in {jl} (file {row['file']}): "
+                             f"no step limit for the timestep baseline; known: {sorted(SUITE_MAX_STEPS)}")
+        path = jl.parent / row["file"]  # each row resolves against its own episodes.jsonl (P12)
         if not path.exists():
+            missing.append(path)
             continue
         with np.load(path) as z:
             series = episode_scores(z)
@@ -47,9 +55,14 @@ for jl in sorted(root.rglob("episodes.jsonl")):
         # The baseline must be normalized by the SUITE's step limit, not the episode's own
         # length: dividing by its own length ends every episode at 1.0 and hides the leak
         # this baseline exists to expose.
-        series["timestep"] = timestep_baseline(n, SUITE_MAX_STEPS.get(row["suite"], 520))
+        series["timestep"] = timestep_baseline(n, SUITE_MAX_STEPS[row["suite"]])
         episodes.append(series)
         failed.append(not row["success"])
+
+if missing:
+    raise SystemExit(f"{len(missing)} of {n_valid} valid episodes have no .npz file, so the AUROC sample "
+                     "would silently change; nothing was scored. Missing:\n"
+                     + "\n".join(f"  {m.relative_to(root) if m.is_relative_to(root) else m}" for m in missing))
 
 failed = np.array(failed, dtype=bool)
 n_fail, n_ok = int(failed.sum()), int((~failed).sum())
@@ -70,7 +83,7 @@ for name in names:
         alive = sum(len(s) > t for s in series)
         row += f"{v:>8.3f}" if alive >= 4 and np.isfinite(v) else f"{'--':>8}"
     print(row)
-print(f"\nepisodes alive at each step: " + ", ".join(
+print("\nepisodes alive at each step: " + ", ".join(
     f"t={t}: {sum(len(e['timestep']) > t for e in episodes)}" for t in a.at))
 
 print(f"\nConformal alarm at alpha={a.alpha} (threshold from successful episodes only)")

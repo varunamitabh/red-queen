@@ -66,3 +66,31 @@ Mutants (scratch copy outside the worktree): M1 cap default back to 5 (3 fail); 
 M4 always exit 0 (7 fail); M5 empty episodes.jsonl ignored (1 fail). All caught. (A first M3 broke indentation and failed everything; redone properly.)
 Decisions: the cap keeps its meaning (first N rows in sorted-path order) so with several arms a cap covers the first arm only; it is printed. Default is no cap.
 README line 143 needs no change. Impact: none on logged numbers or log format; the checker now fails logs that used to pass. No CLUSTER CHECK.
+
+## 0.3 micro-plan
+Files: scripts/analyze_monitor.py (flat script; row loop), tests/test_t0_analyze_monitor.py (new; runs the script as a subprocess with
+PYTHONPATH=worktree on runs written by EpisodeRecorder), docs/IMPLEMENTATION.md (analyze_monitor row).
+Patterns: P8 (silent skip of a missing npz), I3/P5 (suite limit for the timestep baseline; unknown suite got 520), P12 (lookup per own jsonl:
+already `jl.parent / row["file"]`, so no widening needed). Edge cases: missing file, several missing, same name in two arms where only one is gone,
+unknown suite, invalid row whose file is missing (still excluded, not "missing"), known-suite coverage.
+Worked example: 30 episodes, tasks 0..29, files libero_10_{i}_{i:05d}.npz; delete 7 -> stderr starts "1 of 30 valid episodes have no .npz",
+names episodes/libero_10_7_00007.npz, rc 1, no table. Delete 2, 9, 11 -> "3 of 30".
+Impact: none on numbers a complete run prints (checked); a run with missing files now exits 1 instead of reporting a smaller sample.
+
+## 0.3 result
+Files: scripts/analyze_monitor.py, tests/test_t0_analyze_monitor.py (7 tests), docs/IMPLEMENTATION.md (analyze_monitor row).
+Failing first: 4 of 7 failed on the base script (key line: `assert 0 != 0`, base returned rc 0 with a missing file / unknown suite). The other 3
+(golden table, invalid row excluded, every known suite accepted) are regression tests that must pass on both, and do.
+Golden: GOLDEN_TABLE/TAIL in the test is the base-commit script's stdout on the fixture (30 episodes, 10 successes so the conformal rows are real numbers).
+Also compared base vs new directly on a 2-arm fixture (40 + 25 episodes, mixed suites), two argument sets: stdout identical, rc 0 both.
+Changes: missing .npz paths are collected, the script exits (SystemExit, rc 1, message on stderr: count of valid rows, then each path relative to the root)
+after the loop and before any table; unknown suite of a valid row raises ValueError naming the suite, the jsonl and the known suites;
+SUITE_MAX_STEPS[...] replaces .get(..., 520); F541 fixed. No --allow-missing.
+Checks: full suite 56 passed; py_compile ok; ruff (E9,F,B,BLE,S110) clean on both files.
+Mutants (scratch copy outside the worktree): M1 missing check disabled (3 fail); M2 fallback to 520 and no suite check (1 fail); M3 a missing file
+excused by the same name in another arm (1 fail); M4 exit never raised after table (3 fail); M5 print instead of exit (3 fail). All caught.
+(A first M2 that kept the suite check and only changed .get was equivalent; first M3 still crashed on np.load; both redone.)
+Decisions: (a) analyze_monitor already resolved each row against its own episodes.jsonl directory; nothing widened. (b) invalid rows are still dropped
+without being counted or listed with reasons in this script's output (I3 says they should be reported); left alone because adding a line changes the table
+the step says must stay the same. Worth a later step. (c) The unknown-suite check only applies to valid rows, because invalid rows are not scored.
+Impact: none on reported numbers; logs of complete runs analyse identically. No CLUSTER CHECK.

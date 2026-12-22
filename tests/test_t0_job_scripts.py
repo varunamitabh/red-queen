@@ -12,6 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HPC = ROOT / "scripts" / "hpc"
 LEROBOT_PREFIXES = ("--policy.", "--env.", "--eval.", "--output_dir")
+# lerobot-eval flags without a prefix, exempt only for the script that forwards them: hook_check.sbatch gives
+# run_eval.py lerobot-eval's rollout seed. search.py forwards nothing, so its --seed must be its own.
+LEROBOT_FLAGS = {"run_eval.py": ("--seed",)}
 SCRIPTS = ("run_eval.py", "search.py")
 
 
@@ -57,7 +60,8 @@ def options_passed(text: str) -> dict[str, set[str]]:
 def unknown_options(text: str) -> list[str]:
     defined = {s: defined_options(HPC / s) for s in SCRIPTS}
     return sorted(f"{s}: {o}" for s, opts in options_passed(text).items() for o in opts
-                  if o not in defined[s] and not o.startswith(LEROBOT_PREFIXES))
+                  if o not in defined[s] and o not in LEROBOT_FLAGS.get(s, ())
+                  and not o.startswith(LEROBOT_PREFIXES))
 
 
 def test_option_extractor_flags_a_flag_the_script_lacks():
@@ -78,6 +82,14 @@ def test_option_extractor_accepts_defined_and_lerobot_options():
     text = ("python scripts/hpc/run_eval.py --log-dir d --k-samples 4 --raw-language \\\n"
             "  --policy.n_action_steps=10 --eval.n_episodes=1 --output_dir=o --stable-steps 10 --run-tag t\n")
     assert unknown_options(text) == []
+
+
+def test_seed_is_lerobots_only_on_run_eval_lines(monkeypatch):
+    # search.py forwards nothing to lerobot-eval, so a --seed it stopped defining must be reported.
+    monkeypatch.setitem(globals(), "defined_options", lambda script: set())
+    text = ("python scripts/hpc/search.py --seed 1\n"
+            "python scripts/hpc/run_eval.py --seed=1\n")
+    assert unknown_options(text) == ["search.py: --seed"]
 
 
 def test_every_job_script_passes_only_defined_options():

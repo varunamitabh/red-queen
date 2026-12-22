@@ -142,6 +142,7 @@ The timestep baseline is divided by the suite's step limit, not by the episode's
 | `scripts/summarize_rollouts.py` | Success among valid episodes, by family and level, with Wilson intervals. Also counts episodes that touched success without holding it, and invalid episodes by reason. Rows are matched to scenarios with `splits.by_registry_index`; a valid episode in no family row is counted on its own line (stdout, beside the table). |
 | `scripts/analyze_search.py` | E2. Valid-failure rate per arm with Wilson intervals, the bootstrap lift of the adversary over uniform sampling, cells covered (`cells hit`) and cells with a failure, `raw hits` (valid episodes where the predicate fired at least once), an `unmatched` count of valid episodes not in the registry (kept in the rate, credited to no cell), and the cumulative failure curve by round. |
 | `scripts/analyze_monitor.py` | E1. Naive and time-matched AUROC for every score and the timestep baseline, plus the conformal alarm's catch rate and false alarms. Each valid row is read from the `.npz` beside its own `episodes.jsonl`; if any is missing it exits non-zero, naming them and their count, before printing a table. A valid row of an unknown suite raises (no default step limit). |
+| `scripts/compare_hooks.py` | T1. Pairs the two arms of a `hook_check.sbatch` run by `(suite, registry index)`: hooked "touched" is a row with a `first_success_step`, unhooked is `per_task[].metrics.successes` in `eval_info.json` (exactly one episode per task). Each arm must hold the saved `ids.json` list exactly, or it exits non-zero naming the missing, extra or repeated ids. Pairs whose hooked episode is invalid are dropped and counted by reason. Prints the run record, one line per pair, touched per arm with Wilson intervals, the four paired counts, exact McNemar, the paired difference (hooked minus unhooked) with a percentile bootstrap interval (10000 resamples, seed 0), stable success in the hooked arm, the disagreeing ids, and the branch of the PLAN T1/1.3 rule. The 5-per-100 threshold scales with the valid pairs; under 90 valid pairs it says pipeline check, not a verdict. |
 
 ### Cluster (`scripts/hpc/`)
 
@@ -155,6 +156,7 @@ The timestep baseline is divided by the suite's step limit, not by the episode's
 | `calibrate.sbatch` | The same 20 loop-pool variants at several re-planning rates, for seconds per episode and baseline success. |
 | `diagnose.sbatch` | The instruction-suffix diagnostic described in [RESULTS.md](RESULTS.md). Only the `obj_raw` arm passes `--raw-language`; the other two arms use `run_eval.py`'s default cleaning. |
 | `rollout.sbatch` | Logged rollouts over a SLURM job array. Settings by environment variable: `SPLIT`, `N`, `SEED`, `NAS` (n_action_steps), `K` (chunks per call), `TAG`. Each shard writes to its own directory and never overwrites an earlier run. |
+| `hook_check.sbatch` | T1. The same loop-pool ids run twice, without hooks and then with them (K=4, stable steps 10), with identical `lerobot-eval` flags (`n_action_steps` 10, batch size 1, one `--seed`). The ids are drawn once into `ids.json`, and `run.txt` records the directory the job ran in (physical path), the commit, the LeRobot commit and both seeds. Settings by environment variable: `N` (default 100), `SAMPLE_SEED` (which ids, default 1), `EVAL_SEED` (rollout seed, default 1000), `TAG`; the rest of the protocol is fixed in the script. Writes to `$RQ_OUT/hook_check/$TAG` (with a timestamp appended if that exists). A failed arm stops the job; after both arms it runs `check_logs.py` on the hooked one and then `compare_hooks.py`, and exits non-zero if either failed. |
 | `search.sbatch` | E2. Settings by environment variable: `ROUNDS`, `BATCH` (episodes per arm per round), `SEED`, `NAS`, `K`, `SUITE`, `ARMS`, `TAG`. Checks the logs of every arm and runs the E2 analysis when the search finishes, then exits non-zero if any arm's check failed. |
 | `search.py` | The E2 search loop: both arms, one process, alternating rounds (see below). |
 | `run_eval.py` | `lerobot-eval` with the project's protocol applied in-process (see below). |
@@ -211,7 +213,7 @@ A Hugging Face token is optional. If `$RQ_ROOT/.hf_token` exists, `env.sh` expor
 
 ## Tests
 
-`pytest -q` runs the suite (113 tests on 2026-12-22) in about 10 s, with no simulator or GPU. The hook tests import torch (D-08). They cover:
+`pytest -q` runs the suite (160 tests on 2026-12-22) in about 20 s, with no simulator or GPU. The hook tests import torch (D-08). They cover:
 
 - statistics against known values (Wilson, McNemar, AUROC with ties);
 - the monitor scores, and that the timestep cheat looks perfect naively and scores chance when time-matched;
@@ -228,6 +230,8 @@ A Hugging Face token is optional. If `$RQ_ROOT/.hf_token` exists, `env.sh` expor
 - the K-sample patch of `sample_actions` and the feature capture, against fakes of `VLAFlowMatching` and `SmolVLMWithExpertModel` (`tests/test_t0_hooks_policy.py`): inputs repeated K times along the batch axis, sample 0 returned, a `(K, horizon, action_dim)` chunk logged with the dimension taken from the action feature, the feature equal to the mean-pooled prefix output with only the prefix call captured, a call with no captured feature raising, and `install()` with another `k_samples` raising. The fakes encode how SmolVLA's `forward` is called and what it returns, which is unverified until a cluster run (PROGRESS "Unverified assumptions").
 
 - `sample_ids.py`, `summarize_rollouts.py` and `analyze_search.py` (`tests/test_t0_analysis_scripts.py`), on rows written by the real recorder and the real classification file: `sample_ids.py` output is pinned by digests of the pre-change script's output (default arguments, validation, shards, `--table`, filters), the manifest-mismatch stop and the `--suite` path are exercised, and both analysis scripts must put registry index 288 and 289 in different families and print the count of valid rows they cannot match.
+
+- T1's job and analysis (`tests/test_t1_hook_check.py`): paired counts, rates and McNemar against hand-worked values, the interval against the exactly computed distribution, id mismatches and invalid pairs, each branch and boundary of the decision rule, and `hook_check.sbatch` under bash with stubbed `python` and `git`, plus one run with the real sampler, log check and analysis around a fake `lerobot-eval`. The `eval_info.json` shape follows a cluster log of 2026-12-22; that an unhooked success means the predicate fired is unverified until CLUSTER CHECK T1/1.3.
 
 ## Differences from the design
 

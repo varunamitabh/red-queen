@@ -39,6 +39,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | The installed LeRobot revision does not reset inside `step` (lerobot#4152) | the reset guard | the guard never fired on the 2026-12-02 run (RESULTS) |
 | `--env.task_ids` index = task id − 1 | `Scenario.registry_index` | "checked on the cluster for id 1 → index 0" (code comment); one id only |
 | `SmolVLMWithExpertModel.forward` returns `[prefix_out, None]` on the prefix call | feature capture | open: fixed after RESULTS 2026-12-01; confirm `check_logs.py` reports features on the next run |
+| LeRobot logs exactly one row per `--env.task_ids` entry, with `task_index` equal to that id and `suite` equal to the suite name | `redqueen/search_checks.py` round check (T0/0.4); its stubs are labelled UNVERIFIED | open: CLUSTER CHECK T0/0.4 search-rows |
 | One extra `check_success()` at reset does not change the episode | validity gate | open (U1) |
 
 ## Decisions already made by the user (do not re-ask)
@@ -58,3 +59,4 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | T0/0.1 | `09fae83` (rq-t0-audit) | FAIL (behavioural exit-code tests missing; `\|\| true` without reason), then PASS; 39 tests, 7 reviewer mutants caught | none | Textual `\|\| true` ban kept as a cheap guard; behavioural sbatch tests (stub `python`, stub `env.sh`) prove P8. Shell control flow only; SLURM not exercised. |
 | T0/0.2 | `3946326` (rq-t0-audit) | PASS; 49 tests, 4 reviewer mutants caught | none | All rows checked by default; each row resolved against its own `episodes.jsonl` dir. Also reports a missing array, an unreadable npz (narrow `UNREADABLE` tuple) and an empty `episodes.jsonl`. `--max-episodes` caps in sorted-path order (first arm only). Raised U5. |
 | T0/0.3 | `ed66ef2` (rq-t0-audit) | PASS; 56 tests, 4 of 5 reviewer mutants caught (distinct-name dedupe survived: nit) | none | Missing npz → count + paths, exit 1, before any table; unknown suite → ValueError; complete-run stdout byte-identical to base. Invalid rows still dropped uncounted (I3), deferred to a follow-up in PLAN. |
+| T0/0.4 | `dee0358` (rq-t0-audit) | PASS; 78 tests, 4 reviewer mutants caught | **pending** (search-rows) | New `redqueen/search_checks.py`: multiset match of each round's rows to its batch; `--out` with an arm `episodes.jsonl` refused (duplicates the `search.sbatch` guard on purpose: D-07). No new reliance on id − 1. |

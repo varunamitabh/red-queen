@@ -55,3 +55,11 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Why:** every code change is reviewed before commit, including the first ones.
 - **Affects:** T0.
 - **Implemented in:** PLAN T0.
+
+**D-07 — `search.py` guards its own output dir** (2026-12-22, builder in T0/0.4, reviewer PASS)
+
+- **Decision:** `search.py` refuses an `--out` whose arm directories already hold `episodes.jsonl`, independently of `search.sbatch`'s `meta.json` guard. Both stay.
+- **Alternatives:** rely on the sbatch guard only; remove the sbatch guard.
+- **Why:** a hand-run `search.py` mixed old rows into round 0 and could overwrite old `.npz` files (I7). Two independent guards cost nothing.
+- **Affects:** anyone rerunning a search into an existing directory.
+- **Implemented in:** `rq-t0-audit` T0/0.4.

@@ -46,7 +46,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Tests: a run with one missing file exits non-zero and names it; an unknown suite raises; a complete run prints the same table as before.
   - Out of scope: the in-sample false-alarm count of the conformal alarm (PROGRESS U2).
 
-- [ ] **0.4 `search.py` refuses to mix runs and checks each round's outcomes against its batch.**
+- [x] **0.4 `search.py` refuses to mix runs and checks each round's outcomes against its batch.**
   - If `--out` already holds an arm's `episodes.jsonl`, round 0 reads the old rows as new outcomes and feeds them to the adversary, and the recorder, whose file counter restarts at 0, can overwrite old `.npz` files of the same task (I7). `search.sbatch` guards against this; `search.py` run by hand does not. Fix: refuse an `--out` whose arm directories already hold `episodes.jsonl`.
   - Each round only checks that a row's `(suite, task_index)` is in the pool. A row for a scenario outside this round's batch, or a missing row, goes unnoticed (I5). Fix: the rows a round collects must match its batch exactly, as a multiset of `(suite, registry index)`; anything else stops the run naming the difference. Put this check in a small function in `redqueen/` so it is tested without LeRobot.
   - Tests: exact match passes; a missing row, an extra row, and a row from another suite each raise with a message naming it; a pre-existing `episodes.jsonl` is refused.
@@ -68,7 +68,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 ## Next tasks (to be planned after T0 and the open questions)
 
-Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3).
+Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4).
 
 From DESIGN §Phase plan, in order: the 20-id rerun (user, Tier C) and E1/E2 reruns; step 4's irrecoverable-failure rule for lead time; step 5's feature probe with a task-level split; step 6's failure map and phase taxonomy; step 7's first release with E0.
 

@@ -1,0 +1,57 @@
+# Decision log
+
+One entry per decision that is costly to reverse (ENGINEERING §9). Newest last. Written by the orchestrator between steps.
+
+Format: **D-nn — title** (date, decided by) · Decision · Alternatives · Why · Affects · Implemented in.
+
+Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-gaming table, family split, scope), [IMPLEMENTATION.md](IMPLEMENTATION.md) ("Differences from the design", "Evaluation protocol") and [RESULTS.md](RESULTS.md) (instruction cleaning, termination fix, predicate suppression backed out). They are not repeated here.
+
+---
+
+**D-01 — Orchestrated build loop** (2026-12-22, user)
+
+- **Decision:** one orchestrator session plus disposable `feature-builder` and `reviewer` subagents. One step at a time per task; up to 3 tasks in parallel. Reviewer PASS before every checkpoint commit.
+- **Alternatives:** a single session that edits and self-reviews.
+- **Why:** the project's past defects ran without errors and only showed up as wrong numbers (RESULTS 2026-12-01, 2026-12-02). An independent reviewer with a fixed checklist catches them before they cost cluster time.
+- **Affects:** every change.
+- **Implemented in:** `.claude/agents/`, ENGINEERING §11, `CLAUDE.md`.
+
+**D-02 — One git worktree per task, inside the repo** (2026-12-22, user)
+
+- **Decision:** `git worktree add /Users/amitabh/red-queen/.worktrees/<task> -b rq-<task> main`. `.worktrees/` is git-ignored.
+- **Alternatives:** a sibling folder outside the repo (outside the session folder, so permission prompts); branches in the main checkout (no parallel tasks).
+- **Why:** isolates up to 3 parallel builders and keeps paths inside the session folder.
+- **Affects:** builder and reviewer paths, commits, merges.
+- **Implemented in:** ENGINEERING §11.1, `.gitignore`.
+
+**D-03 — Two evidence tiers, with the import rule** (2026-12-22, orchestrator setup following the project's existing practice)
+
+- **Decision:** Tier L is laptop `pytest` with fakes for LeRobot and LIBERO; Tier C is cluster jobs launched by the user, reported through CLUSTER CHECK blocks. Every Tier L command in a worktree sets `PYTHONPATH` to the worktree and prints where `redqueen` was imported from.
+- **Alternatives:** a local simulator install (needs Linux and a GPU); cluster-only verification.
+- **Why:** the laptop can prove logic, formats and statistics cheaply; only the cluster can prove what LeRobot and LIBERO actually do. `redqueen` is installed editable from the main checkout, so without the import rule a worktree's tests would silently run against `main`.
+- **Affects:** every checkpoint and the definition of done.
+- **Implemented in:** ENGINEERING §3.1, §11.5; both agents.
+
+**D-04 — Lint gates** (2026-12-22, orchestrator setup; the user may overrule)
+
+- **Decision:** changed Python must be clean under `ruff check --isolated --target-version py310 --select E9,F,B,BLE,S110`; `bash -n` on changed shell and SLURM scripts; no `ruff format` gate and no reformatting of existing files.
+- **Alternatives:** the full personal ruff rule set (20 findings today, mostly style); `ruff format` everywhere (would reformat 25 of 30 files and hide real changes in review).
+- **Why:** the selected rules catch real defects (undefined names, unused code, blind excepts, `try/except/pass`) and the codebase is already nearly clean under them (one F541 today). `--isolated` makes the result the same for every agent.
+- **Affects:** builder and reviewer checks.
+- **Implemented in:** ENGINEERING §11.6.
+
+**D-05 — Doc layout** (2026-12-22, user)
+
+- **Decision:** keep DESIGN, IMPLEMENTATION and RESULTS as they are. Add ENGINEERING (rules), PLAN (tasks and checkpoints), DECISIONS (this file), PROGRESS (orchestrator state) and CLAUDE.md.
+- **Alternatives:** restructure IMPLEMENTATION.md into the step plan.
+- **Why:** the existing docs already serve readers of the project; the process files are for the build loop.
+- **Affects:** where each kind of information lives.
+- **Implemented in:** this commit.
+
+**D-06 — Audit fixes go through the loop** (2026-12-22, user)
+
+- **Decision:** the code defects found in the 2026-12-22 audit are fixed as task T0 by the builder and reviewer, not edited directly by the orchestrating session.
+- **Alternatives:** fix directly, unreviewed.
+- **Why:** every code change is reviewed before commit, including the first ones.
+- **Affects:** T0.
+- **Implemented in:** PLAN T0.

@@ -187,8 +187,8 @@ The plan has two stages, each ending in something that stands on its own.
 | 2 | Wrap evaluation to log action chunks, pooled VLM features and privileged state per step. Pin the evaluation config. | One episode file loads cleanly and passes the log checks. | Done |
 | 3 | Scenarios and cells from LIBERO-plus metadata. Validity gate. Sealed-exam manifest for tiers A, B, C, with its hash committed. | The manifest hash is in git and the gate rejects a broken scenario. | Done |
 | 4 | Monitor scores (a) and (b), the timestep-only baseline, and the irrecoverable-failure rule for lead time. | Every logged episode has a failure score per step. | Scores done; lead-time rule pending |
-| 5 | Feature probe with a task-level split, conformal threshold, E1 table and score-over-time plot. | The E1 table exists with the time-matched column filled. | E1 running |
-| 6 | Failure map and phase taxonomy. Adversary lift for E2. | E2 plot and taxonomy figure exist. | Next |
+| 5 | Feature probe with a task-level split, conformal threshold, E1 table and score-over-time plot. | The E1 table exists with the time-matched column filled. | E1 analysis done; logged batches so far discarded, rerun pending |
+| 6 | Failure map and phase taxonomy. Adversary lift for E2. | E2 plot and taxonomy figure exist. | E2 search and analysis done, first run discarded; taxonomy next |
 | 7 | First release: README with E0, E1, E2, the anti-gaming table, limitations and failure videos. | Someone else could reproduce E0 from the README. | Next |
 
 **Stage 2: closing the loop.**

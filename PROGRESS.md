@@ -1,0 +1,57 @@
+# PROGRESS — orchestrator state
+
+Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `docs/ENGINEERING.md` (§11 first), then the PLAN, DESIGN and IMPLEMENTATION sections the next step names. Update this file after every checkpoint commit and every CLUSTER CHECK result.
+
+- **Repo / main checkout:** `/Users/amitabh/red-queen`, branch `main`, remote `origin`. Start the orchestrator session here so `.claude/agents/` loads.
+- **Workflow:** ENGINEERING §11 (orchestrator → `feature-builder` → `reviewer` PASS → checkpoint commit), up to 3 builders in parallel (D-01). Worktrees under `.worktrees/` (D-02).
+- **Evidence:** Tier L = `pytest` with `PYTHONPATH` set to the worktree (D-03); Tier C = cluster jobs launched by the user.
+- **Merging** a task branch into `main`: only on the user's explicit OK, after all its CLUSTER CHECKs pass. **Pushing:** only when the user asks.
+- **Commit messages:** one short imperative line, no body.
+
+## Current state (2026-12-22)
+
+- Code base: `227e111` on `main`. 28 tests pass locally in under a second.
+- Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
+- **Cluster:** nothing has run since 2026-12-02 (user, 2026-12-22). The next cluster job is the rerun of the same twenty LIBERO-10 ids after the predicate suppression was backed out (RESULTS 2026-12-02). E1 and E2 results so far are all discarded.
+- No worktrees, no task branches.
+
+## Next steps
+
+**Approved:** none yet.
+
+**Proposed, waiting for the user's yes:**
+
+1. **T0** — audit fixes, steps 0.1–0.6 (PLAN.md). No cluster time.
+2. **Cluster (user):** the 20-id rerun. Ideally after U1 is answered, since it concerns what the hooks do at reset.
+
+## Open questions for the user
+
+- **U1** — `lerobot_hooks.reset` calls `self._env.check_success()` to fill the validity gate's "solved before the policy acted". That is one extra predicate evaluation per episode, and RESULTS 2026-12-02 found that adding or suppressing evaluations inside `step` changes the success rate (cause not traced). It also swallows any exception as "not solved", which silently disables that gate check. The pre-fix E2 run (about 20% touching success) already had this call, so it is not the cause of the 0/20. Options: keep it and confirm with a CLUSTER CHECK (same ids with and without it), or take "solved at reset" from LeRobot's own reset info if it carries it. Either way the exception should become an invalid reason, not `False`.
+- **U2** — `analyze_monitor.py` fits the conformal threshold on the successful episodes and then counts false alarms on those same episodes, so the false-alarm count is in-sample and bounded by construction (P14). DESIGN E1 asks for a task-level split. Change the analysis to fit on some tasks and evaluate on others? This changes what the reported E1 numbers mean.
+- **U3** — `_sim_state` and the VLM feature capture in `lerobot_hooks.py` swallow every exception (`except Exception`). A missing state is caught later by `check_logs.py`, and a missing feature raises, so neither is silent end to end. Narrow them to the exceptions actually expected (needs the LeRobot source or a Tier C run to know which), or leave them with a comment saying why?
+- **U4** — `shellcheck` is not installed. It would catch quoting bugs in the SLURM scripts. Install it (Homebrew), or keep `bash -n` only?
+
+## Unverified assumptions (close each with a Tier C result or a source read)
+
+| Assumption | Relied on by | Closed by |
+|---|---|---|
+| LIBERO reports the first frame the predicate holds as `done` | the termination rule in `lerobot_hooks.step`; `_fake_libero_env` | open: inferred from step counts (RESULTS 2026-12-02); read LIBERO's source or confirm on the 20-id rerun |
+| The installed LeRobot revision does not reset inside `step` (lerobot#4152) | the reset guard | the guard never fired on the 2026-12-02 run (RESULTS) |
+| `--env.task_ids` index = task id − 1 | `Scenario.registry_index` | "checked on the cluster for id 1 → index 0" (code comment); one id only |
+| `SmolVLMWithExpertModel.forward` returns `[prefix_out, None]` on the prefix call | feature capture | open: fixed after RESULTS 2026-12-01; confirm `check_logs.py` reports features on the next run |
+| One extra `check_success()` at reset does not change the episode | validity gate | open (U1) |
+
+## Decisions already made by the user (do not re-ask)
+
+| When | Decision |
+|---|---|
+| 2026-12-22 | Orchestrated build loop with `reviewer` and `feature-builder` subagents, up to 3 builders in parallel (D-01). |
+| 2026-12-22 | Worktrees inside the repo under `.worktrees/` (D-02). |
+| 2026-12-22 | Keep DESIGN/IMPLEMENTATION/RESULTS; add ENGINEERING, PLAN, DECISIONS, PROGRESS, CLAUDE.md (D-05). |
+| 2026-12-22 | Audit fixes go through the builder/reviewer loop as T0 (D-06). |
+| 2026-12-22 | No cluster runs since 2026-12-02. |
+
+## Step log
+
+| Task/step | Commit | Reviewer | Cluster check | Notes / DECISIONS |
+|---|---|---|---|---|

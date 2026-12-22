@@ -60,12 +60,12 @@ The full table, and the three deliberate cheats the project will plant to prove 
 
 | Part | State |
 | --- | --- |
-| Core library: statistics, monitor scores, conformal alarm, adversary, sealed exam | Done, 26 unit tests passing |
+| Core library: statistics, monitor scores, conformal alarm, adversary, sealed exam | Done, unit-tested (`pytest -q`) |
 | Cluster environment and offline smoke test | Done. One SmolVLA episode in LIBERO-plus runs end to end on a compute node with no internet. |
 | Sealed exam | Built and committed: tiers A/B/C of 300/247/300 scenarios, 150 for validation, 665 for the loop. SHA-256 `1c1c2fe5…` |
 | Rollout logging, stable-success oracle, validity gate | Done, with a log checker that verifies each run |
-| E1: can the policy's own outputs predict failure? | Code done. First batch was discarded (see below) and is being rerun. |
-| E2: does the adversary find more failures than uniform sampling? | Code done, tested against a simulated oracle; not yet run on the cluster |
+| E1: can the policy's own outputs predict failure? | Code done. Both logged batches so far were discarded: the first had empty features, the second could never reach stable success. Waiting on a rerun. |
+| E2: does the adversary find more failures than uniform sampling? | Code done and tested against a simulated oracle. The first cluster run was discarded (stable success unreachable); waiting on a rerun. |
 | E0 (reproduce published numbers) | Next, from the E1 rollouts |
 | E3 (fine-tuning rounds), E4 (planted cheats) | Planned |
 
@@ -153,6 +153,7 @@ python scripts/analyze_search.py <search dir>  # E2: adversary lift over uniform
 - [docs/DESIGN.md](docs/DESIGN.md): the reasoning behind the project, the anti-gaming table, the five experiments and the plan.
 - [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md): how the code is organised, what each part does, and where it differs from the design.
 - [docs/RESULTS.md](docs/RESULTS.md): a dated log of every run and what it showed.
+- [docs/ENGINEERING.md](docs/ENGINEERING.md): the rules every change follows, and the review checklist. [docs/PLAN.md](docs/PLAN.md) and [PROGRESS.md](PROGRESS.md) track the work in progress.
 
 ## Credits
 

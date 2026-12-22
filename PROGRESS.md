@@ -17,7 +17,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Next steps
 
-**Approved:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Worktree `.worktrees/t0-audit`, branch `rq-t0-audit`, base `119c85d`.
+**Approved:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Worktree `.worktrees/t0-audit`, branch `rq-t0-audit`, base `119c85d`. **All six steps PASS and committed (head `67fb44e`).** Waiting on CLUSTER CHECKs T0/0.4 search-rows and T0/0.5 features (BUILD_LOG), then the user's merge decision.
 
 **Proposed, waiting for the user's yes:**
 
@@ -64,3 +64,4 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | T0/0.3 | `ed66ef2` (rq-t0-audit) | PASS; 56 tests, 4 of 5 reviewer mutants caught (distinct-name dedupe survived: nit) | none | Missing npz → count + paths, exit 1, before any table; unknown suite → ValueError; complete-run stdout byte-identical to base. Invalid rows still dropped uncounted (I3), deferred to a follow-up in PLAN. |
 | T0/0.4 | `dee0358` (rq-t0-audit) | PASS; 78 tests, 4 reviewer mutants caught | **pending** (search-rows) | New `redqueen/search_checks.py`: multiset match of each round's rows to its batch; `--out` with an arm `episodes.jsonl` refused (duplicates the `search.sbatch` guard on purpose: D-07). No new reliance on id − 1. |
 | T0/0.5 | `59f60f1` (rq-t0-audit) | FAIL ×3 on the CLUSTER CHECK block only (code and tests passed every review), PASS on the 4th try with the user's yes after the 2nd and 3rd FAILs; 92 tests | **pending** (features; doubles as the 20-id rerun) | 14 tests for the K-sample patch and prefix-feature capture; `install()` with a different K raises; U3 noqa comments only. New Tier L tests import torch (D-08). |
+| T0/0.6 | `67fb44e` (rq-t0-audit) | PASS; 113 tests, 10 reviewer mutants caught; `sample_ids.py` byte-identical to base on 9 argument sets | none | Unmatched rows counted on stdout, exit 0 (§4). `analyze_search` heading `touched` → `raw hits`, new `unmatched` column; no consumers, no past number changes meaning. A manifest key missing from the registry now raises. |

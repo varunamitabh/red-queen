@@ -32,7 +32,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Checkpoint: the suite passes; `bash -n` on the three scripts; §11.6 ruff on the new test.
   - No CLUSTER CHECK: the next diagnostic or search run shows the behaviour.
 
-- [ ] **0.2 `check_logs.py` checks every episode, each against its own file.**
+- [x] **0.2 `check_logs.py` checks every episode, each against its own file.**
   - Today it checks only the first 5 rows (`--max-episodes 5`), so a capture that breaks later in a 400-episode run passes.
   - It resolves `row["file"]` against the first directory that has a file of that name. Arms and shards each number files from 0 (`{suite}_{task}_{n}.npz`), so a row can be checked against another arm's file.
   - Fix: check all rows by default (`--max-episodes` stays as an explicit cap, printed when used); resolve each row relative to the directory of the `episodes.jsonl` it came from; close each `.npz`.

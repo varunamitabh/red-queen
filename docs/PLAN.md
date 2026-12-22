@@ -76,7 +76,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Confirms or refutes that the November run used the old ids, and shows whether its four successes fall on ids the later runs dropped.
   - If the ids turn out to be the current twenty, stop: the correction is wrong and 1.2 and 1.3 are reconsidered.
 
-- [ ] **1.2 One job that runs both arms on the same ids, and a paired analysis.**
+- [x] **1.2 One job that runs both arms on the same ids, and a paired analysis.**
   - New `scripts/hpc/hook_check.sbatch`: draws the ids once, saves them with the commit in the run directory, then runs `run_eval.py` on that list twice. The `unhooked` arm has no `--log-dir`; the `hooked` arm uses the same settings as `rollout.sbatch` with K=4. Both pass an explicit `--seed` and otherwise identical LeRobot flags. It runs `check_logs.py` on the hooked arm, then the analysis, and exits non-zero if either fails. It never overwrites an earlier run.
   - New `scripts/compare_hooks.py`: pairs `eval_info.json` with `episodes.jsonl` by task index. It prints touched per arm with Wilson intervals, the four paired counts, `mcnemar_exact` from `redqueen/stats.py`, the paired difference with a bootstrap interval, stable success in the hooked arm, and the ids where the arms disagree. Ids that do not match exactly between the arms, or duplicates, stop it with the difference named. Invalid hooked episodes are dropped as pairs and counted by reason.
   - Tests: known paired counts from hand-made files; a missing, extra or duplicated id raises; a touched but not held episode counts as touched; an invalid episode is dropped and counted; the job passes identical ids, seed and shared flags to both arms (stub python, as in `tests/test_t0_job_scripts.py`).
@@ -88,6 +88,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - **Hooked higher, p < 0.05:** also unexpected. Stop and investigate.
   - **p ≥ 0.05 with unhooked touched above 5/100:** no effect detected. Report the paired difference and its interval, and move on to the E1 and E2 reruns.
   - **Unhooked touched at most 5/100:** too few successes to compare. The baseline is the problem, and E2 needs easier scenarios (`--levels`).
+  - Fewer than 90 valid pairs is a pipeline check, not a verdict (D-09). The 5/100 limit scales to 5% of the valid pairs.
   - Power: if the unhooked rate is 20%, 100 pairs detect a drop to 5% about 88% of the time, and a drop to 10% only about 44%. "No effect detected" therefore rules out a large effect, not a small one. More seeds on the same ids would not replace more scenarios.
 
 **Gate T1:** step 1.2 has a reviewer PASS, 1.3 pasted back and judged by the rule above, and the result in RESULTS.md. Then the user decides on the merge.

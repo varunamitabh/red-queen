@@ -71,3 +71,11 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Why:** the module under test is torch code, and the batch-axis order is the thing being tested.
 - **Affects:** the laptop environment for Tier L; ENGINEERING §3.1's package list should mention torch.
 - **Implemented in:** `rq-t0-audit` T0/0.5.
+
+**D-09 — The hook comparison gives a verdict only with at least 90 valid pairs** (2026-12-22, builder in T1/1.2, reviewer PASS; fixed before the N=100 run)
+
+- **Decision:** `compare_hooks.py` labels a run with fewer than 90 valid pairs "pipeline check, not a verdict". The PLAN 1.3 limit of 5 unhooked touches per 100 scales to 5% of the valid pairs.
+- **Alternatives:** judge any N (a 2-pair proving run would print a verdict); require all 100 pairs (one invalid episode would void the run).
+- **Why:** PLAN 1.3's power figures are for 100 pairs. 90 tolerates a few invalid episodes and keeps power close to them.
+- **Affects:** if more than 10 pairs are invalid, the full run gives no verdict and must be explained first.
+- **Implemented in:** `rq-t1-hook-check` T1/1.2.

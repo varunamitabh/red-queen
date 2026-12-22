@@ -39,7 +39,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Tests (with `tmp_path` runs written by `EpisodeRecorder`): a defect in the sixth episode is reported; two arm directories with identically named files, one broken, report the broken one and only it; exit code 1 on any problem and 0 on a clean run.
   - Checkpoint: the suite passes; §11.6 gates on the changed files.
 
-- [ ] **0.3 `analyze_monitor.py` stops dropping episodes silently.**
+- [x] **0.3 `analyze_monitor.py` stops dropping episodes silently.**
   - A row whose `.npz` is missing is skipped with no message, which changes the AUROC sample without saying so. Fix: count missing files, print the count, and exit non-zero if any are missing (a `--allow-missing` flag is **not** added).
   - An unknown suite silently gets a 520-step limit for the timestep baseline. Fix: raise naming the suite.
   - Fix the f-string with no placeholders at line 73 (ruff F541), which the lint gate requires once the file changes.
@@ -67,6 +67,8 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 **Gate T0:** all steps PASS; no CLUSTER CHECK. Then the user decides on the merge.
 
 ## Next tasks (to be planned after T0 and the open questions)
+
+Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3).
 
 From DESIGN §Phase plan, in order: the 20-id rerun (user, Tier C) and E1/E2 reruns; step 4's irrecoverable-failure rule for lead time; step 5's feature probe with a task-level split; step 6's failure map and phase taxonomy; step 7's first release with E0.
 

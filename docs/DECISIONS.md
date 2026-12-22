@@ -55,3 +55,19 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Why:** every code change is reviewed before commit, including the first ones.
 - **Affects:** T0.
 - **Implemented in:** PLAN T0.
+
+**D-07 — `search.py` guards its own output dir** (2026-12-22, builder in T0/0.4, reviewer PASS)
+
+- **Decision:** `search.py` refuses an `--out` whose arm directories already hold `episodes.jsonl`, independently of `search.sbatch`'s `meta.json` guard. Both stay.
+- **Alternatives:** rely on the sbatch guard only; remove the sbatch guard.
+- **Why:** a hand-run `search.py` mixed old rows into round 0 and could overwrite old `.npz` files (I7). Two independent guards cost nothing.
+- **Affects:** anyone rerunning a search into an existing directory.
+- **Implemented in:** `rq-t0-audit` T0/0.4.
+
+**D-08 — Tier L tests may import torch** (2026-12-22, builder in T0/0.5, reviewer PASS)
+
+- **Decision:** `tests/test_t0_hooks_policy.py` imports torch (2.5.1, installed) to exercise the real `repeat_interleave` and reshape behaviour of the K-sample patch. No `importorskip`: a missing torch fails the module rather than skipping it (§3.2 forbids skipped tests).
+- **Alternatives:** numpy fakes (would not test the torch semantics the patch relies on); skip when torch is absent (hides the K path).
+- **Why:** the module under test is torch code, and the batch-axis order is the thing being tested.
+- **Affects:** the laptop environment for Tier L; ENGINEERING §3.1's package list should mention torch.
+- **Implemented in:** `rq-t0-audit` T0/0.5.

@@ -2,6 +2,16 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-22: Rerun of the twenty ids still scores 0/20; T0 cluster checks pass
+
+**Run.** Two small runs on branch `rq-t0-audit` (`67fb44e`). `rollout.sbatch` with `SPLIT=loop_pool N=20 K=4 TAG=cc05` used the same twenty LIBERO-10 ids as 2026-12-02 and took 689 s. `search.sbatch` with `ROUNDS=2 BATCH=4 TAG=check04` took 8 episodes per arm.
+
+**What came out.** `cc05`: all twenty episodes ran the full 520 steps and none succeeded, 0/20 again. The run is still short of the unhooked 4/20 on these ids. `touched` (raw hits) was not in the paste-back, so this run does not say whether success was ever touched. Logging is now complete: `check_logs` checked 20 of 20 episodes and printed OK. Every episode has 52 calls with K 4, horizon 50, dim 7, `features (52, 960)` and `actions (520, 7)`. The two episodes printed have disagreement medians of 0.156 and 0.081. `check04`: in the adversary arm, 7 of 8 valid episodes failed, against 8 of 8 in the uniform arm. That gives a lift of 0.88x with a 95% interval of 0.62 to 1.00, and `unmatched` was 0 in both arms. This is a pipeline check, not an E2 result: 8 episodes per arm and a near-saturated failure rate.
+
+**What changed.** CLUSTER CHECKs T0/0.4 and T0/0.5 passed, and they close four unverified assumptions (PROGRESS). The 0/20 is still unexplained: 2026-12-02 backed out the predicate suppression, and the success rate did not come back.
+
+**Next.** Read `raw hits` for `cc05` from `summarize_rollouts.py`. A non-zero count means the policy reaches the goal but the hold rejects it. Zero means the hooked policy never reaches it, and the next suspect is the hooks themselves, against the unhooked `diagnose.sbatch` arm.
+
 ## 2026-12-02: Termination fix confirmed, predicate suppression backed out
 
 **Run.** `rollout.sbatch` with `N=20`: the same twenty LIBERO-10 variants `diagnose.sbatch` scored 4/20 on without the patches.

@@ -75,7 +75,7 @@ If a checkpoint fails twice for an unclear reason, stop and find the root cause.
 
 The laptop has no LeRobot, LIBERO, LIBERO-plus, MuJoCo or GPU. Evidence comes in two tiers, and every step says which tier proves what.
 
-- **Tier L (local, run by the builder and re-run by the reviewer).** `pytest` tests under `tests/`, run with `/opt/anaconda3/bin/python` (Python 3.12, numpy 1.26, pytest 7.4). LeRobot and LIBERO are replaced by fakes injected into `sys.modules` (see `tests/test_core.py::_hooks_on`). Tier L can prove logic, indexing, file formats, determinism, statistics, error paths, and how the hooks behave *against the fakes*.
+- **Tier L (local, run by the builder and re-run by the reviewer).** `pytest` tests under `tests/`, run with `/opt/anaconda3/bin/python` (Python 3.12, numpy 1.26, pytest 7.4; torch 2.5.1 for the hook tests only, D-08). LeRobot and LIBERO are replaced by fakes injected into `sys.modules` (see `tests/test_core.py::_hooks_on`). Tier L can prove logic, indexing, file formats, determinism, statistics, error paths, and how the hooks behave *against the fakes*.
 - **Tier C (cluster, run only by the user).** A SLURM job on the real stack, launched by the user, with the output pasted back. Tier C is the only proof of:
   - what LeRobot, LIBERO and LIBERO-plus actually do (termination, `done`, reset, predicate semantics, task numbering);
   - that the hooks fire and capture what they should;

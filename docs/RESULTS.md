@@ -4,7 +4,7 @@ A dated record of every run that produced a number, newest first. Each entry say
 
 ## 2026-12-22: Correction, the 4/20 and the 0/20 runs did not use the same twenty ids
 
-**What was wrong.** The two entries below say the 0/20 runs repeated the ids that scored 4/20 unhooked. They did not. `157a3ce` (2026-11-30) changed the draw order in `scripts/sample_ids.py`, after the 2026-11-13 diagnostic. Running the sampler at both commits with `--n 20 --seed 0` gives sets that share 15 ids. Only in the old set: 1364, 1373, 1393, 1416, 2467. Only in the new set: 385, 597, 1985, 2137, 2298. This assumes the November run used the committed sampler; its `eval_info.json` will confirm that (PLAN T1, step 1.1).
+**What was wrong.** The two entries below say the 0/20 runs repeated the ids that scored 4/20 unhooked. They did not. `157a3ce` (2026-11-30) changed the draw order in `scripts/sample_ids.py`, after the 2026-11-13 diagnostic. Running the sampler at both commits with `--n 20 --seed 0` gives sets that share 15 ids. Only in the old set: 1364, 1373, 1393, 1416, 2467. Only in the new set: 385, 597, 1985, 2137, 2298. The November run's `eval_info.json` (`outputs/diag-51225748/long_clean`) confirms it used the old set (PLAN T1, step 1.1).
 
 **What this withdraws.**
 
@@ -12,6 +12,8 @@ A dated record of every run that produced a number, newest first. Each entry say
 - "The hooks are the main suspect" is not supported. The pre-fix E2 run already had the reset check, the K-sample patch, the feature capture and a step patch, and about 20% of its episodes touched success. Reading the code since then finds no change that acts before the first success.
 - The 2026-12-02 claim that hiding the predicate lowered the success rate is not supported either. Its p of 0.012 treated 20% as a known rate. Fisher's exact test on 0/20 against 4/20 gives p = 0.11 two-sided, and the ids differed.
 - The two 0/20 runs are not independent evidence. They share ids, K and, as far as we know, the seed, so they are not 0/40.
+
+**On the shared ids.** The four November successes were 2178, 2324, 2467 and 2498. Three of them are on shared ids, so the comparison there is 3/15 unhooked against 0/15 hooked (exact McNemar p = 0.25). Different ids account for only one of the four; the rest is either chance or a real effect, and this sample cannot tell which.
 
 **Where that leaves it.** Nobody has run hooked and unhooked on the same scenarios. PLAN T1 proposes that comparison.
 

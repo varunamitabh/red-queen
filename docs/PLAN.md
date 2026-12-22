@@ -66,13 +66,13 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **Gate T0:** all steps PASS, and the CLUSTER CHECKs the builders added (0.4 search-rows, 0.5 features; both in `dev/t0-audit/BUILD_LOG.md`) confirmed by the user. Then the user decides on the merge. **Met 2026-12-22** (`check04`, `cc05`).
 
-## T1: Do the logging hooks change the success rate? (worktree `t1-hook-check`, branch `rq-t1-hook-check`, from `main`) — PROPOSED
+## T1: Do the logging hooks change the success rate? (worktree `t1-hook-check`, branch `rq-t1-hook-check`, from `main`) — APPROVED 2026-12-22
 
-**Why.** E1 and E2 read every number through the hooks. Hooked runs scored 0/20 twice and an unhooked run scored 4/20, but on different ids (RESULTS 2026-12-22, correction), so the hooks have never been compared fairly with no hooks. The leading explanation is different ids plus chance. A hook defect is the least likely one, but E2 needs the baseline rate in either case.
+**Why.** E1 and E2 read every number through the hooks. Hooked runs scored 0/20 twice and an unhooked run scored 4/20, but on different ids (RESULTS 2026-12-22, correction), so the hooks have never been compared fairly with no hooks. Step 1.1 showed that three of the four unhooked successes are on shared ids (3/15 against 0/15, p = 0.25), so different ids alone do not explain the gap. It is chance or a real effect, and E2 needs the baseline rate in either case.
 
 **Measure.** "Touched": the goal predicate fired at least once. Unhooked LeRobot ends an episode on the first success frame, so its success is the same thing. Stable success is not comparable between the arms and is reported separately.
 
-- [ ] **1.1 Read the November run (user, no GPU).** Print the ids and successes from `diag-*/long_clean/eval_info.json`, and the installed LeRobot revision from `versions.txt`.
+- [C] **1.1 Read the November run (user, no GPU).** Done 2026-12-22: old ids confirmed; successes 2178, 2324, 2467, 2498; LeRobot `e581c1d`. Print the ids and successes from `diag-*/long_clean/eval_info.json`, and the installed LeRobot revision from `versions.txt`.
   - Confirms or refutes that the November run used the old ids, and shows whether its four successes fall on ids the later runs dropped.
   - If the ids turn out to be the current twenty, stop: the correction is wrong and 1.2 and 1.3 are reconsidered.
 

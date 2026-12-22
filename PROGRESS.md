@@ -19,9 +19,11 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Approved:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Worktree `.worktrees/t0-audit`, branch `rq-t0-audit`, base `119c85d`. **All six steps PASS and committed (head `67fb44e`).** CLUSTER CHECKs T0/0.4 search-rows (`check04`) and T0/0.5 features (`cc05`) confirmed by the user 2026-12-22. Gate T0 met. **Merged into `main` 2026-12-22** (user's OK; merge `661b135`, reviewer AUDIT PASS, 113 tests). Not pushed.
 
+**Approved:** T1 — do the logging hooks change the success rate (PLAN T1), user, 2026-12-22. Worktree `.worktrees/t1-hook-check`, branch `rq-t1-hook-check`. Step 1.1 done (old ids confirmed, RESULTS 2026-12-22 correction). Step 1.2 in progress; 1.3 is a cluster run by the user.
+
 **Proposed, waiting for the user's yes:**
 
-1. **T1: do the logging hooks change the success rate?** (PLAN T1, drafted 2026-12-22). Step 1.1 is a read of old files by the user, with no GPU time; 1.2 is code; 1.3 is one cluster job of about 2 h.
+None.
 
 ## Open questions for the user
 

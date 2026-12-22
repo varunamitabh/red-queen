@@ -1,62 +1,99 @@
 """Check that logged episodes carry what the monitor needs.
 
-  python scripts/check_logs.py <rollout dir>
+  python scripts/check_logs.py <rollout dir> [--max-episodes N]
 
-Verifies per episode: K action chunks per policy call, chunks that actually differ
-(a degenerate spread makes the disagreement score useless), VLM features captured,
+Checks every row of every episodes.jsonl under the directory, each against the .npz next to its own
+episodes.jsonl (arms and shards number their files from 0, so a bare file name is ambiguous). --max-episodes
+caps the number checked and says so. Verifies per episode: K action chunks per policy call, chunks that
+actually differ (a degenerate spread makes the disagreement score useless), VLM features captured,
 one call per n_action_steps, and a simulator state per step. Exits non-zero on failure.
 """
 import argparse
 import json
 import sys
+import zipfile
+import zlib
 from pathlib import Path
 
 import numpy as np
 
 from redqueen.monitor import chunk_disagreement
 
-p = argparse.ArgumentParser()
-p.add_argument("dir")
-p.add_argument("--max-episodes", type=int, default=5)
-a = p.parse_args()
+ARRAYS = ("chunks", "features", "actions", "state")
+UNREADABLE = (OSError, ValueError, EOFError, zipfile.BadZipFile, zlib.error)  # a truncated or corrupt .npz
 
-root = Path(a.dir)
-rows = [json.loads(line) for f in sorted(root.rglob("episodes.jsonl")) for line in open(f)]
-if not rows:
-    sys.exit(f"no episodes.jsonl under {root}")
-base = {f.parent: f.parent for f in root.rglob("episodes.jsonl")}
-problems = []
-for row in rows[: a.max_episodes]:
-    path = next((d / row["file"] for d in base if (d / row["file"]).exists()), None)
-    if path is None:
-        problems.append(f"{row['file']}: missing")
-        continue
-    z = np.load(path)
-    ch, feat, act, st = z["chunks"], z["features"], z["actions"], z["state"]
-    print(f"\n{row['file']}  task {row['task_index']}  steps {row['steps']}  success {row['success']}")
+
+def check_episode(row: dict, path: Path, label: str) -> list[str]:
+    """Problems with one episode; `label` names its file so the run it belongs to is clear."""
+    try:
+        with np.load(path) as z:
+            absent = [k for k in ARRAYS if k not in z.files]
+            if absent:
+                return [f"{label}: file has no {', '.join(absent)}"]
+            ch, feat, act, st = (z[k] for k in ARRAYS)
+    except UNREADABLE as e:
+        return [f"{label}: cannot read ({type(e).__name__}: {e})"]
+    problems = []
+    print(f"\n{label}  task {row['task_index']}  steps {row['steps']}  success {row['success']}")
     print(f"  chunks   {ch.shape}  {ch.dtype}")
     print(f"  features {feat.shape}  actions {act.shape}  state {st.shape}")
     if ch.ndim != 4:
-        problems.append(f"{row['file']}: chunks should be (calls, K, horizon, dim), got {ch.shape}")
-        continue
+        return [f"{label}: chunks should be (calls, K, horizon, dim), got {ch.shape}"]
     n_calls, k, horizon, dim = ch.shape
     spread = np.array([chunk_disagreement(ch[i].astype(np.float32)) for i in range(n_calls)])
     print(f"  calls {n_calls}, K {k}, horizon {horizon}, dim {dim}")
     print(f"  disagreement: min {spread.min():.4f} median {np.median(spread):.4f} max {spread.max():.4f}")
     if k < 2:
-        problems.append(f"{row['file']}: only {k} chunk per call, no disagreement signal")
+        problems.append(f"{label}: only {k} chunk per call, no disagreement signal")
     elif spread.max() < 1e-6:
-        problems.append(f"{row['file']}: all {k} chunks identical, sampling is not varying the noise")
+        problems.append(f"{label}: all {k} chunks identical, sampling is not varying the noise")
     if feat.size == 0:
-        problems.append(f"{row['file']}: no VLM features captured")
+        problems.append(f"{label}: no VLM features captured")
     elif feat.shape[0] != n_calls:
-        problems.append(f"{row['file']}: {feat.shape[0]} feature rows for {n_calls} calls")
+        problems.append(f"{label}: {feat.shape[0]} feature rows for {n_calls} calls")
     elif not np.isfinite(feat.astype(np.float32)).all() or np.abs(feat.astype(np.float32)).max() == 0:
-        problems.append(f"{row['file']}: features are zero or non-finite")
+        problems.append(f"{label}: features are zero or non-finite")
     if st.shape[0] != act.shape[0]:
-        problems.append(f"{row['file']}: {st.shape[0]} states for {act.shape[0]} actions")
+        problems.append(f"{label}: {st.shape[0]} states for {act.shape[0]} actions")
     if n_calls and act.shape[0] / n_calls > horizon:
-        problems.append(f"{row['file']}: {act.shape[0]} steps over {n_calls} calls exceeds the horizon")
+        problems.append(f"{label}: {act.shape[0]} steps over {n_calls} calls exceeds the horizon")
+    return problems
 
-print("\n" + ("FAILED\n  " + "\n  ".join(problems) if problems else "OK: logs carry chunks, features and state"))
-sys.exit(1 if problems else 0)
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser()
+    p.add_argument("dir")
+    p.add_argument("--max-episodes", type=int, default=None, help="check only the first N rows (default: all)")
+    a = p.parse_args(argv)
+
+    root = Path(a.dir)
+    logs = sorted(root.rglob("episodes.jsonl"))
+    if not logs:
+        sys.exit(f"no episodes.jsonl under {root}")
+    problems = []
+    todo = []  # (row, the directory of the episodes.jsonl it came from)
+    for log in logs:
+        rows = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
+        if not rows:
+            problems.append(f"{log.parent.relative_to(root)}: no episodes in {log.name}")
+        todo += [(row, log.parent) for row in rows]
+    total = len(todo)
+    if a.max_episodes is not None:
+        todo = todo[: a.max_episodes]
+        print(f"--max-episodes {a.max_episodes}: checking the first {len(todo)} of {total} episodes")
+    for row, run_dir in todo:
+        path = run_dir / row["file"]
+        label = str(path.relative_to(root))
+        if not path.exists():
+            problems.append(f"{label}: missing")
+            continue
+        problems += check_episode(row, path, label)
+
+    print(f"\nchecked {len(todo)} of {total} episodes in {len(logs)} episodes.jsonl")
+    verdict = "FAILED\n  " + "\n  ".join(problems) if problems else "OK: logs carry chunks, features and state"
+    print("\n" + verdict)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

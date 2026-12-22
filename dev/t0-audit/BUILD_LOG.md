@@ -36,3 +36,33 @@ Nits: diagnose.sbatch trailing newline added; stale "[--clean-language]" in its 
 Mutants (scratch copies): `|| :` in search (2 fail), `|| echo bad` in rollout (1 fail), rollout check removed (2 fail),
 search final exit 1 -> exit 0 (2 fail), search `|| true` after the check (3 fail). All caught.
 Not covered (Tier C): SLURM itself and real check_logs.py rc; the stub only exercises the shell control flow.
+
+## 0.2 micro-plan
+Files: scripts/check_logs.py (rewrite of the row loop into functions), tests/test_t0_check_logs.py (new, runs the script as a
+subprocess with PYTHONPATH=worktree, runs written by EpisodeRecorder), docs/IMPLEMENTATION.md (check_logs row).
+Invariants/patterns: P8 (skipped rows must be counted: --max-episodes cap printed; a row whose file is missing is a problem, not a skip),
+P12 (file lookups relative to the row's own episodes.jsonl), I7 (arms/shards are separate dirs with identical names `{suite}_{task}_{n}`),
+P2 (a check that can never fire: first-5 cap). Interface kept: `check_logs.py <dir>`, exit 1 on any problem, 0 clean (rollout/search.sbatch).
+Edge cases: row with missing file; npz missing an array or unreadable (reported as a problem, others still checked);
+empty episodes.jsonl in one of several dirs (problem, not silent); no episodes.jsonl at all (exit as before).
+Worked example: arms A/ and B/ both hold episodes/libero_10_3_00000.npz. A row of B/episodes.jsonl points at that name; the old code
+took the first dir containing the name (A/, alphabetical) and checked A's file, so a broken B file passed and B's rows
+misreported A. New: B's row is read from B/episodes/...; problem text is prefixed with B/'s path. 6th episode example: 7 rows, row index 5 broken, old cap 5 -> rows 0..4 only.
+Impact: none on logged numbers or log format (checker only). It now fails on logs that used to pass.
+
+## 0.2 result
+Files: scripts/check_logs.py (now main()/check_episode(); `if __name__ == "__main__": sys.exit(main())`), tests/test_t0_check_logs.py (new, 10 tests),
+docs/IMPLEMENTATION.md (check_logs row).
+Failing first: 10 of 10 failed on the base script. Honest note: 9 failed only because the script had no importable main() (the tests call it
+in-process to read stdout and the npz handles); the one behavioural failure through the real CLI was
+test_command_line_exit_codes...: a broken 7th episode returned rc 0 (`assert 0 == 1`). The behaviour tests were then confirmed by the mutants below.
+Changes: all rows checked by default; each row resolved against the directory of its own episodes.jsonl; messages prefixed with the npz path
+relative to the checked root (`b/episodes/...`) so the broken arm is named; `with np.load(...)` closes each file; a missing array or an unreadable
+npz (OSError/ValueError/EOFError/BadZipFile/zlib.error, listed in UNREADABLE) is a problem and the loop continues; an empty episodes.jsonl is a problem
+while another has rows; prints "checked N of M episodes in J episodes.jsonl"; --max-episodes prints "--max-episodes N: checking the first n of M".
+Checks: full suite 49 passed; py_compile ok; ruff (E9,F,B,BLE,S110) clean on both files; interface unchanged (dir arg; rc 0/1; no jsonl -> sys.exit(str) rc 1),
+tests/test_t0_job_scripts.py still passes (in the 49).
+Mutants (scratch copy outside the worktree): M1 cap default back to 5 (3 fail); M2 first-directory lookup (3 fail); M3 np.load not closed (1 fail);
+M4 always exit 0 (7 fail); M5 empty episodes.jsonl ignored (1 fail). All caught. (A first M3 broke indentation and failed everything; redone properly.)
+Decisions: the cap keeps its meaning (first N rows in sorted-path order) so with several arms a cap covers the first arm only; it is printed. Default is no cap.
+README line 143 needs no change. Impact: none on logged numbers or log format; the checker now fails logs that used to pass. No CLUSTER CHECK.

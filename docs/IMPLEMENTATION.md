@@ -138,7 +138,7 @@ The timestep baseline is divided by the suite's step limit, not by the episode's
 | --- | --- |
 | `scripts/build_exam.py` | Builds the sealed exam manifest and its hash. Run once, before round 0. |
 | `scripts/sample_ids.py` | Prints 0-based task indices for `--env.task_ids` from the loop pool or validation split. Supports cell-balanced draws, shards, and filters by family and level. `--table` prints names instead. |
-| `scripts/check_logs.py` | Checks that a run's logs carry what the monitor needs: K chunks per call that actually differ, VLM features for every call, and a simulator state for every step. Exits non-zero on any problem. |
+| `scripts/check_logs.py` | Checks that a run's logs carry what the monitor needs: K chunks per call that actually differ, VLM features for every call, and a simulator state for every step. Checks every episode under the directory (`--max-episodes N` caps it and says so), each against the `.npz` beside its own `episodes.jsonl`, since arms and shards number their files from 0. Exits 1 on any problem, including a missing or unreadable file. |
 | `scripts/summarize_rollouts.py` | Success among valid episodes, by family and level, with Wilson intervals. Also counts episodes that touched success without holding it, and invalid episodes by reason. |
 | `scripts/analyze_search.py` | E2. Valid-failure rate per arm with Wilson intervals, the bootstrap lift of the adversary over uniform sampling, cells covered and cells with a failure, and the cumulative failure curve by round. |
 | `scripts/analyze_monitor.py` | E1. Naive and time-matched AUROC for every score and the timestep baseline, plus the conformal alarm's catch rate and false alarms. |

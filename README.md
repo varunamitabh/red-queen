@@ -109,7 +109,7 @@ docs/                design, implementation notes, results log
 
 ## Running it
 
-On a laptop, the library and tests need only Python 3.10+ and numpy:
+On a laptop, the library needs Python 3.10+ and numpy; the tests also need pytest and torch (the hook tests import it, D-08):
 
 ```bash
 pip install -e ".[dev]"

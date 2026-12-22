@@ -10,18 +10,18 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-22)
 
-- Code base: `227e111` on `main`. 28 tests pass locally in under a second.
+- Code base: `661b135` on `main` (T0 merged 2026-12-22). 113 tests pass locally in about 10 s; the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
-- **Cluster:** nothing has run since 2026-12-02 (user, 2026-12-22). The next cluster job is the rerun of the same twenty LIBERO-10 ids after the predicate suppression was backed out (RESULTS 2026-12-02). E1 and E2 results so far are all discarded.
+- **Cluster:** the 20-id rerun ran on 2026-12-22 (`cc05`, RESULTS 2026-12-22): 0/20 again, and 0 touched success, against 4/20 unhooked on the same ids. The hooked policy never reaches the goal, so the hooks are the main suspect. E1 and E2 results so far are all discarded; E2 cannot be measured until this is explained.
 - Harness committed on `main` as `119c85d`. T0 worktree created from it.
 
 ## Next steps
 
-**Approved:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Worktree `.worktrees/t0-audit`, branch `rq-t0-audit`, base `119c85d`. **All six steps PASS and committed (head `67fb44e`).** CLUSTER CHECKs T0/0.4 search-rows (`check04`) and T0/0.5 features (`cc05`) confirmed by the user 2026-12-22. Gate T0 met; waiting on the user's merge decision.
+**Approved:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Worktree `.worktrees/t0-audit`, branch `rq-t0-audit`, base `119c85d`. **All six steps PASS and committed (head `67fb44e`).** CLUSTER CHECKs T0/0.4 search-rows (`check04`) and T0/0.5 features (`cc05`) confirmed by the user 2026-12-22. Gate T0 met. **Merged into `main` 2026-12-22** (user's OK; merge `661b135`, reviewer AUDIT PASS, 113 tests). Not pushed.
 
 **Proposed, waiting for the user's yes:**
 
-1. **Cluster (user):** the 20-id rerun. Ideally after U1 is answered, since it concerns what the hooks do at reset.
+1. **Find why the hooked policy scores 0/20 where unhooked scores 4/20** on the same twenty ids (RESULTS 2026-12-22). U1 (the extra `check_success` at reset) is one candidate; the K-sample patch and the feature-capture wrapper are others. Needs a plan and the user's yes before any step.
 
 ## Open questions for the user
 
@@ -35,10 +35,10 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 | Assumption | Relied on by | Closed by |
 |---|---|---|
-| LIBERO reports the first frame the predicate holds as `done` | the termination rule in `lerobot_hooks.step`; `_fake_libero_env` | open: inferred from step counts (RESULTS 2026-12-02); read LIBERO's source or confirm on the 20-id rerun |
+| LIBERO reports the first frame the predicate holds as `done` | the termination rule in `lerobot_hooks.step`; `_fake_libero_env` | open: inferred from step counts (RESULTS 2026-12-02); read LIBERO's source; the 20-id rerun (`cc05`) had no success frames, so it could not confirm this |
 | The installed LeRobot revision does not reset inside `step` (lerobot#4152) | the reset guard | the guard never fired on the 2026-12-02 run (RESULTS) |
 | `--env.task_ids` index = task id − 1 | `Scenario.registry_index` | "checked on the cluster for id 1 → index 0" (code comment); one id only |
-| `SmolVLMWithExpertModel.forward` returns `[prefix_out, None]` on the prefix call | feature capture | open: fixed after RESULTS 2026-12-01; confirm `check_logs.py` reports features on the next run |
+| `SmolVLMWithExpertModel.forward` returns `[prefix_out, None]` on the prefix call | feature capture | closed 2026-12-22: `cc05` logged `features (52, 960)` in all 20 episodes and `check_logs` printed OK |
 | LeRobot logs exactly one row per `--env.task_ids` entry, with `task_index` equal to that id and `suite` equal to the suite name | `redqueen/search_checks.py` round check (T0/0.4); its stubs are labelled UNVERIFIED | closed 2026-12-22: CHECK T0/0.4 `check04`, 8 rows per arm, the per-round multiset check never raised, `analyze_search` unmatched 0 in both arms |
 | The logged action dim is `action_feature.shape[0]` of the real SmolVLA config (the hooks fall back to 7 when it is absent) | `lerobot_hooks` K-sample patch; tests in T0/0.5 | closed 2026-12-22: CHECK T0/0.5 `cc05`, dim 7 = actions dim 7 in all 20 episodes |
 | `sample_actions` returns `(batch, horizon, padded dim)`, and SmolVLA's chunk horizon is 50 | T0/0.5 fakes | closed 2026-12-22: CHECK T0/0.5 `cc05`, `chunks (52, 4, 50, 7)`, horizon 50 in all 20 episodes |

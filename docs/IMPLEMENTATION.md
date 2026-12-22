@@ -211,7 +211,7 @@ A Hugging Face token is optional. If `$RQ_ROOT/.hf_token` exists, `env.sh` expor
 
 ## Tests
 
-`pytest -q` runs the suite (28 tests on 2026-12-22) in under a second, with no simulator or GPU. They cover:
+`pytest -q` runs the suite (113 tests on 2026-12-22) in about 10 s, with no simulator or GPU. The hook tests import torch (D-08). They cover:
 
 - statistics against known values (Wilson, McNemar, AUROC with ties);
 - the monitor scores, and that the timestep cheat looks perfect naively and scores chance when time-matched;

@@ -8,26 +8,30 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 - **Merging** a task branch into `main`: only on the user's explicit OK, after all its CLUSTER CHECKs pass. **Pushing:** only when the user asks.
 - **Commit messages:** one short imperative line, no body.
 
-## Current state (2026-12-22)
+## Current state (2026-12-23)
 
+- **Resume here:** T1 is finished except for its merge. No agent is running, no step is in progress and no cluster job is awaited. The first action is to ask the user whether to merge `rq-t1-hook-check` into `main`. Their last word on it was to leave it for the new session.
+- **If they say yes** (ENGINEERING §11.2 step 7): `main` has moved since the branch was cut, so merge `main` into the branch in `.worktrees/t1-hook-check`, re-run the suite there (160 tests expected), have a reviewer `AUDIT` the merge commit, fast-forward `main`, then remove the worktree. Until then `compare_hooks.py`, `hook_check.sbatch` and their tests are on the branch only.
+- **Pushed:** `rq-t0-audit` and `rq-t1-hook-check` (at `02fcdb9`). `main` is not pushed and is ahead of `origin/main`. The user's cluster clone is on `rq-t1-hook-check`.
 - Code base: `661b135` on `main` (T0 merged 2026-12-22). 113 tests pass locally in about 10 s; the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
-- **Cluster:** `cc05` (2026-12-22) scored 0/20 with 0 touched success. It did not use the same ids as the unhooked 4/20 run: 15 of 20 are shared (RESULTS 2026-12-22, correction). Whether the hooks lower the success rate is untested. E1 and E2 results so far are all discarded.
-- Harness committed on `main` as `119c85d`. T0 worktree created from it.
+- **Cluster:** T1 (2026-12-23) found no effect of the hooks on 100 paired scenarios: 23/100 touched unhooked, 19/100 hooked, difference -4 points (-13 to +5). Stable success is 18/100. All earlier E1 and E2 results are discarded; both need reruns.
 
 ## Next steps
 
-**Approved:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Worktree `.worktrees/t0-audit`, branch `rq-t0-audit`, base `119c85d`. **All six steps PASS and committed (head `67fb44e`).** CLUSTER CHECKs T0/0.4 search-rows (`check04`) and T0/0.5 features (`cc05`) confirmed by the user 2026-12-22. Gate T0 met. **Merged into `main` 2026-12-22** (user's OK; merge `661b135`, reviewer AUDIT PASS, 113 tests). Not pushed.
+**Done:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Branch `rq-t0-audit`, base `119c85d`; worktree removed after the merge. **All six steps PASS and committed (head `67fb44e`).** CLUSTER CHECKs T0/0.4 search-rows (`check04`) and T0/0.5 features (`cc05`) confirmed by the user 2026-12-22. Gate T0 met. **Merged into `main` 2026-12-22** (user's OK; merge `661b135`, reviewer AUDIT PASS, 113 tests). Not pushed.
 
-**Approved:** T1 — do the logging hooks change the success rate (PLAN T1), user, 2026-12-22. Worktree `.worktrees/t1-hook-check`, branch `rq-t1-hook-check`. Step 1.1 done (old ids confirmed, RESULTS 2026-12-22 correction). Step 1.2 in progress; 1.3 is a cluster run by the user.
+**Done, not merged:** T1 — do the logging hooks change the success rate (PLAN T1), user, 2026-12-22. Worktree `.worktrees/t1-hook-check`, branch `rq-t1-hook-check`. Step 1.1 done (old ids confirmed, RESULTS 2026-12-22 correction). Step 1.2 PASS and committed (`02fcdb9`). Branch pushed 2026-12-22 (user's OK). CLUSTER CHECK T1/1.3 run A (`t1_proving`, N=2) passed all ten items 2026-12-22. Run B (`t1_n100`, N=100) 2026-12-23: all items hold, verdict NO EFFECT DETECTED (RESULTS 2026-12-23). Gate T1 met; waiting on the user's merge decision.
 
 **Proposed, waiting for the user's yes:**
 
-None.
+1. **Check the Language Instructions family** (1/30 in both arms, RESULTS 2026-12-23): is the text the policy receives right? It decides whether 30% of the loop pool means anything, so it comes before the E1 and E2 reruns.
+2. **Plan the E1 rerun.** Needs U2 answered first.
+3. **Plan the E2 rerun.** Uniform sampling fails about 82% of the time, so the lift is capped at about 1.22x; the pool or the measure needs a decision.
 
 ## Open questions for the user
 
-- **U1** — `lerobot_hooks.reset` calls `self._env.check_success()` to fill the validity gate's "solved before the policy acted". That is one extra predicate evaluation per episode, and whether extra evaluations affect the success rate is untested (the RESULTS 2026-12-02 claim that they do is withdrawn, see the 2026-12-22 correction). It also swallows any exception as "not solved", which silently disables that gate check. The pre-fix E2 run (about 20% touching success) already had this call, so it is not the cause of the 0/20. Options: keep it and confirm with a CLUSTER CHECK (same ids with and without it), or take "solved at reset" from LeRobot's own reset info if it carries it. Either way the exception should become an invalid reason, not `False`.
+- **U1** — `lerobot_hooks.reset` calls `self._env.check_success()` to fill the validity gate's "solved before the policy acted". That is one extra predicate evaluation per episode, and whether extra evaluations affect the success rate is untested on its own (the RESULTS 2026-12-02 claim that they do is withdrawn; T1 found no effect of all the hooks together, this check included). It also swallows any exception as "not solved", which silently disables that gate check. The pre-fix E2 run (about 20% touching success) already had this call, so it is not the cause of the 0/20. Options: keep it and confirm with a CLUSTER CHECK (same ids with and without it), or take "solved at reset" from LeRobot's own reset info if it carries it. Either way the exception should become an invalid reason, not `False`.
 - **U2** — `analyze_monitor.py` fits the conformal threshold on the successful episodes and then counts false alarms on those same episodes, so the false-alarm count is in-sample and bounded by construction (P14). DESIGN E1 asks for a task-level split. Change the analysis to fit on some tasks and evaluate on others? This changes what the reported E1 numbers mean.
 - **U3** — `_sim_state` and the VLM feature capture in `lerobot_hooks.py` swallow every exception (`except Exception`). A missing state is caught later by `check_logs.py`, and a missing feature raises, so neither is silent end to end. Narrow them to the exceptions actually expected (needs the LeRobot source or a Tier C run to know which), or leave them with a comment saying why?
 - **U5** — Since T0/0.2, `check_logs.py` checks every row, and a crashed episode is logged with empty chunks (shape `(0,)`), so one crashed episode in a 400-episode shard now fails `rollout.sbatch` after the rollout has finished and before the summary (the episodes stay on disk). Keep that, or have the checker count crashed rows and report them without failing the job?
@@ -38,6 +42,7 @@ None.
 | Assumption | Relied on by | Closed by |
 |---|---|---|
 | LIBERO reports the first frame the predicate holds as `done` | the termination rule in `lerobot_hooks.step`; `_fake_libero_env` | open: inferred from step counts (RESULTS 2026-12-02); read LIBERO's source; the 20-id rerun (`cc05`) had no success frames, so it could not confirm this |
+| Unhooked LeRobot success means the goal predicate fired at least once, and `step` ends the episode on that frame (`e581c1d`) | the "touched" measure in `compare_hooks.py`; `eval_info.json` fixtures in `tests/test_t1_hook_check.py` (shape from the user's `check04` log, 2026-12-22) | closed 2026-12-22: CHECK T1/1.3 run A; the installed `step` sets `is_success = self._env.check_success()` and `terminated = done or is_success`, with no reset inside `step` |
 | The installed LeRobot revision does not reset inside `step` (lerobot#4152) | the reset guard | the guard never fired on the 2026-12-02 run (RESULTS) |
 | `--env.task_ids` index = task id − 1 | `Scenario.registry_index` | "checked on the cluster for id 1 → index 0" (code comment); one id only |
 | `SmolVLMWithExpertModel.forward` returns `[prefix_out, None]` on the prefix call | feature capture | closed 2026-12-22: `cc05` logged `features (52, 960)` in all 20 episodes and `check_logs` printed OK |
@@ -67,3 +72,4 @@ None.
 | T0/0.4 | `dee0358` (rq-t0-audit) | PASS; 78 tests, 4 reviewer mutants caught | PASS 2026-12-22 (`check04`) | New `redqueen/search_checks.py`: multiset match of each round's rows to its batch; `--out` with an arm `episodes.jsonl` refused (duplicates the `search.sbatch` guard on purpose: D-07). No new reliance on id − 1. |
 | T0/0.5 | `59f60f1` (rq-t0-audit) | FAIL ×3 on the CLUSTER CHECK block only (code and tests passed every review), PASS on the 4th try with the user's yes after the 2nd and 3rd FAILs; 92 tests | PASS 2026-12-22 (`cc05`; 20 of 20 checked, OK) | 14 tests for the K-sample patch and prefix-feature capture; `install()` with a different K raises; U3 noqa comments only. New Tier L tests import torch (D-08). |
 | T0/0.6 | `67fb44e` (rq-t0-audit) | PASS; 113 tests, 10 reviewer mutants caught; `sample_ids.py` byte-identical to base on 9 argument sets | none | Unmatched rows counted on stdout, exit 0 (§4). `analyze_search` heading `touched` → `raw hits`, new `unmatched` column; no consumers, no past number changes meaning. A manifest key missing from the registry now raises. |
+| T1/1.2 | `02fcdb9` (rq-t1-hook-check) | FAIL ×1 (two weak tests, two CLUSTER CHECK items; no defect in the comparison), then PASS; 160 tests, 11 reviewer mutants caught | PASS: run A 2026-12-22 (`t1_proving`), run B 2026-12-23 (`t1_n100`) | New `hook_check.sbatch` and `compare_hooks.py`: both arms run one saved id list with one seed. No change to the hooks or `run_eval.py`. D-09. |

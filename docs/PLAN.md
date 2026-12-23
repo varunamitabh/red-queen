@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.2 (2026-12-22). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.3 (2026-12-23). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -91,13 +91,13 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Fewer than 90 valid pairs is a pipeline check, not a verdict (D-09). The 5/100 limit scales to 5% of the valid pairs.
   - Power: if the unhooked rate is 20%, 100 pairs detect a drop to 5% about 88% of the time, and a drop to 10% only about 44%. "No effect detected" therefore rules out a large effect, not a small one. More seeds on the same ids would not replace more scenarios.
 
-**Gate T1:** step 1.2 has a reviewer PASS, 1.3 pasted back and judged by the rule above, and the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-23** (`t1_proving`, `t1_n100`).
+**Gate T1:** step 1.2 has a reviewer PASS, 1.3 pasted back and judged by the rule above, and the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-23** (`t1_proving`, `t1_n100`). Merged 2026-12-23 (`149fb98`).
 
 **Not in T1.** Changing any hook, U1 (the extra reset check), and a K=1 arm. Each only matters if 1.3 shows a difference.
 
 ## Next tasks (to be planned after T0 and the open questions)
 
-Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). `analyze_search.py`'s docstring wrongly says `raw hits` was called "touched" in RESULTS 2026-12-02; two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit).
+Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). `analyze_search.py`'s docstring wrongly says `raw hits` was called "touched" in RESULTS 2026-12-02; two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit). `docs/IMPLEMENTATION.md` ("Tests") and a comment in `tests/test_t1_hook_check.py` still call "unhooked success means the predicate fired" unverified; T1/1.3 run A closed it (T1 merge audit).
 
 From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecoverable-failure rule for lead time; step 5's feature probe with a task-level split; step 6's failure map and phase taxonomy; step 7's first release with E0.
 
@@ -105,3 +105,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 
 - 2026-12-22 v0.1: first draft; T0 from the audit.
 - 2026-12-22 v0.2: T0 done and merged; T1 proposed.
+- 2026-12-23 v0.3: T1 done and merged.

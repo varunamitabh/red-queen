@@ -10,10 +10,9 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-23)
 
-- **Resume here:** T1 is finished except for its merge. No agent is running, no step is in progress and no cluster job is awaited. The first action is to ask the user whether to merge `rq-t1-hook-check` into `main`. Their last word on it was to leave it for the new session.
-- **If they say yes** (ENGINEERING §11.2 step 7): `main` has moved since the branch was cut, so merge `main` into the branch in `.worktrees/t1-hook-check`, re-run the suite there (160 tests expected), have a reviewer `AUDIT` the merge commit, fast-forward `main`, then remove the worktree. Until then `compare_hooks.py`, `hook_check.sbatch` and their tests are on the branch only.
-- **Pushed:** `rq-t0-audit` and `rq-t1-hook-check` (at `02fcdb9`). `main` is not pushed and is ahead of `origin/main`. The user's cluster clone is on `rq-t1-hook-check`.
-- Code base: `661b135` on `main` (T0 merged 2026-12-22). 113 tests pass locally in about 10 s; the hook tests need torch (D-08).
+- **Resume here:** T0 and T1 are both merged into `main`. No agent is running, no step is in progress, no worktree is open and no cluster job is awaited. The first action is to get the user's yes on the next task (Next steps, "Proposed"); the Language Instructions check is the recommended one, and it needs a plan in PLAN.md first.
+- **Pushed:** `rq-t0-audit` (at `67fb44e`) and `rq-t1-hook-check` (at `02fcdb9`). `main` is not pushed and is ahead of `origin/main`. The user's cluster clone is on `rq-t1-hook-check`.
+- Code base: `149fb98` on `main` (T1 merged 2026-12-23). 160 tests pass locally in about 14 s; the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
 - **Cluster:** T1 (2026-12-23) found no effect of the hooks on 100 paired scenarios: 23/100 touched unhooked, 19/100 hooked, difference -4 points (-13 to +5). Stable success is 18/100. All earlier E1 and E2 results are discarded; both need reruns.
 
@@ -21,7 +20,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Done:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Branch `rq-t0-audit`, base `119c85d`; worktree removed after the merge. **All six steps PASS and committed (head `67fb44e`).** CLUSTER CHECKs T0/0.4 search-rows (`check04`) and T0/0.5 features (`cc05`) confirmed by the user 2026-12-22. Gate T0 met. **Merged into `main` 2026-12-22** (user's OK; merge `661b135`, reviewer AUDIT PASS, 113 tests). Not pushed.
 
-**Done, not merged:** T1 — do the logging hooks change the success rate (PLAN T1), user, 2026-12-22. Worktree `.worktrees/t1-hook-check`, branch `rq-t1-hook-check`. Step 1.1 done (old ids confirmed, RESULTS 2026-12-22 correction). Step 1.2 PASS and committed (`02fcdb9`). Branch pushed 2026-12-22 (user's OK). CLUSTER CHECK T1/1.3 run A (`t1_proving`, N=2) passed all ten items 2026-12-22. Run B (`t1_n100`, N=100) 2026-12-23: all items hold, verdict NO EFFECT DETECTED (RESULTS 2026-12-23). Gate T1 met; waiting on the user's merge decision.
+**Done:** T1 — do the logging hooks change the success rate (PLAN T1), user, 2026-12-22. Branch `rq-t1-hook-check`; worktree removed after the merge. Step 1.1 done (old ids confirmed, RESULTS 2026-12-22 correction). Step 1.2 PASS and committed (`02fcdb9`). Branch pushed 2026-12-22 (user's OK). CLUSTER CHECK T1/1.3 run A (`t1_proving`, N=2) passed all ten items 2026-12-22. Run B (`t1_n100`, N=100) 2026-12-23: all items hold, verdict NO EFFECT DETECTED (RESULTS 2026-12-23). Gate T1 met. **Merged into `main` 2026-12-23** (user's OK; merge `149fb98`, reviewer AUDIT PASS, 160 tests). Not pushed.
 
 **Proposed, waiting for the user's yes:**
 

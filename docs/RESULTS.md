@@ -2,6 +2,44 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-23: T1, no effect of the logging hooks detected on 100 paired scenarios
+
+**Run.** `hook_check.sbatch` with `N=100 TAG=t1_n100` on `rq-t1-hook-check` (`02fcdb9`), LeRobot `e581c1d`, output in `outputs/hook_check/t1_n100`. Both arms ran the same 100 LIBERO-10 loop-pool ids (sample seed 1, eval seed 1000, `n_action_steps` 10, cleaned instructions). The hooked arm used K=4 and a hold of 10 steps. All 100 pairs were valid. The decision rule was fixed before the run (PLAN T1, step 1.3, and D-09).
+
+**What came out.** "Touched" means the goal predicate fired at least once.
+
+| Arm | Touched | 95% interval |
+| --- | --- | --- |
+| Unhooked | 23/100 | 15.8% to 32.2% |
+| Hooked | 19/100 | 12.5% to 27.8% |
+
+Both arms touched on 9 scenarios, only unhooked on 14, only hooked on 10, neither on 67. Exact McNemar p = 0.54. The paired difference is -4 points (95% -13 to +5).
+
+**Verdict by the rule: no effect detected.** This rules out a large loss, not a small one: the interval still allows the hooks to cost up to about 13 points. It tests all the hooks together, including the extra predicate check at reset (U1), not each one.
+
+**Stable success works.** The hooked arm held success on 18/100 (11.7% to 26.7%). Of the 19 episodes that touched, 18 held it for 10 steps, so these successes are mostly not transient. This is the first usable measurement of stable success.
+
+**Outcomes vary between runs of the same scenario.** 24 of the 33 scenarios that any arm touched were touched by only one arm. One rollout per scenario is a noisy label, which matters for how E2 credits the adversary.
+
+**The earlier 0/20.** At 19% per episode, 0/20 has a probability of about 1.5%, so those twenty ids were probably harder than average, unlucky, or both. The hooks are not needed to explain it, and the two 0/20 runs are near-replicates of each other.
+
+**Exploratory, chosen after seeing the data.** Touched by group, unhooked then hooked:
+
+| Group | n | Unhooked | Hooked |
+| --- | --- | --- | --- |
+| Language Instructions | 30 | 1 | 1 |
+| Light Conditions | 19 | 9 | 5 |
+| Objects Layout | 22 | 5 | 8 |
+| Robot Initial States | 29 | 8 | 5 |
+| Level 1 | 22 | 7 | 3 |
+| Level 2 | 28 | 7 | 9 |
+| Level 3 | 29 | 5 | 7 |
+| Level 4 | 21 | 4 | 0 |
+
+The Language family almost never succeeds in either arm. That is either real sensitivity to rewording or a problem with the text the policy receives, as with the instruction suffixes in November. Nobody has checked which. Difficulty level separates the outcomes less clearly than family does, so `search.py --levels` may not be the right way to find scenarios the policy sometimes solves.
+
+**What it means for E1 and E2.** E1 now has both outcomes to work with, about 18% stable success. In E2 uniform sampling already fails about 82% of the time, which caps the lift at about 1.22x.
+
 ## 2026-12-22: Correction, the 4/20 and the 0/20 runs did not use the same twenty ids
 
 **What was wrong.** The two entries below say the 0/20 runs repeated the ids that scored 4/20 unhooked. They did not. `157a3ce` (2026-11-30) changed the draw order in `scripts/sample_ids.py`, after the 2026-11-13 diagnostic. Running the sampler at both commits with `--n 20 --seed 0` gives sets that share 15 ids. Only in the old set: 1364, 1373, 1393, 1416, 2467. Only in the new set: 385, 597, 1985, 2137, 2298. The November run's `eval_info.json` (`outputs/diag-51225748/long_clean`) confirms it used the old set (PLAN T1, step 1.1).

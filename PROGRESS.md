@@ -10,8 +10,8 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-23)
 
-- **Resume here:** T0 and T1 are merged into `main`. T2 (PLAN T2) was approved by the user on 2026-12-23 and is in progress in `.worktrees/t2-language`. Step 2.1 PASS and step 2.2 reviewer PASS and committed (`9c4a02e`), both 2026-12-23. Next: push `rq-t2-language` on the user's yes, then the user runs CLUSTER CHECK T2/2.3 (N=10, then N=60; block marked "(current)" in the branch's `dev/t2-language/BUILD_LOG.md`).
-- **Pushed:** `rq-t0-audit` (at `67fb44e`) and `rq-t1-hook-check` (at `02fcdb9`). `main` is not pushed and is ahead of `origin/main`. The user's cluster clone is on `rq-t1-hook-check`.
+- **Resume here:** T0 and T1 are merged into `main`. T2 (PLAN T2) was approved by the user on 2026-12-23 and is in progress in `.worktrees/t2-language`. Step 2.1 PASS and step 2.2 reviewer PASS and committed (`9c4a02e`), both 2026-12-23. Branch pushed 2026-12-23 (user's yes). Awaited: the user runs CLUSTER CHECK T2/2.3 (N=10, then N=60; block marked "(current)" in the branch's `dev/t2-language/BUILD_LOG.md`).
+- **Pushed:** `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`) and `rq-t2-language` (at `9c4a02e`). `main` is not pushed and is ahead of `origin/main`. The user's cluster clone is on `rq-t1-hook-check`.
 - Code base: `149fb98` on `main` (T1 merged 2026-12-23). 160 tests pass locally in about 14 s; the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
 - **Cluster:** T1 (2026-12-23) found no effect of the hooks on 100 paired scenarios: 23/100 touched unhooked, 19/100 hooked, difference -4 points (-13 to +5). Stable success is 18/100. All earlier E1 and E2 results are discarded; both need reruns.
@@ -22,7 +22,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Done:** T1 — do the logging hooks change the success rate (PLAN T1), user, 2026-12-22. Branch `rq-t1-hook-check`; worktree removed after the merge. Step 1.1 done (old ids confirmed, RESULTS 2026-12-22 correction). Step 1.2 PASS and committed (`02fcdb9`). Branch pushed 2026-12-22 (user's OK). CLUSTER CHECK T1/1.3 run A (`t1_proving`, N=2) passed all ten items 2026-12-22. Run B (`t1_n100`, N=100) 2026-12-23: all items hold, verdict NO EFFECT DETECTED (RESULTS 2026-12-23). Gate T1 met. **Merged into `main` 2026-12-23** (user's OK; merge `149fb98`, reviewer AUDIT PASS, 160 tests). Not pushed.
 
-**Approved, in progress:** T2 — why the Language Instructions scenarios almost never succeed (PLAN T2), user, 2026-12-23. Worktree `.worktrees/t2-language`, branch `rq-t2-language`. Step 2.1 PASS 2026-12-23 (user, T1 log `t1_n100/hooked`): 30 rows, each a rewording of its own task, no suffix, none empty or equal to the original; 1401 shows the junk text as predicted. About half stay close to the original wording (for example 1317, 1160, 1295), and the 30 cover 8 of the 10 base tasks. Step 2.2 PASS and committed (`9c4a02e`), not pushed; step 2.3 awaits the user. It comes before the E1 and E2 reruns.
+**Approved, in progress:** T2 — why the Language Instructions scenarios almost never succeed (PLAN T2), user, 2026-12-23. Worktree `.worktrees/t2-language`, branch `rq-t2-language`. Step 2.1 PASS 2026-12-23 (user, T1 log `t1_n100/hooked`): 30 rows, each a rewording of its own task, no suffix, none empty or equal to the original; 1401 shows the junk text as predicted. About half stay close to the original wording (for example 1317, 1160, 1295), and the 30 cover 8 of the 10 base tasks. Step 2.2 PASS and committed (`9c4a02e`), pushed 2026-12-23; step 2.3 awaits the user. It comes before the E1 and E2 reruns.
 
 **Proposed, waiting for the user's yes:**
 

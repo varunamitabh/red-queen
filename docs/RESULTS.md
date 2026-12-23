@@ -2,6 +2,12 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-23: code change for T2, the original instruction for Language variants (no run yet)
+
+!! BREAKS LOG FORMAT: `episodes.jsonl` rows gain `original_language` (bool). Rows written before this change lack it, which means off; they stay readable.
+
+`run_eval.py --original-language` gives Language Instructions variants their base task's instruction instead of the reworded one. It is off by default, so no earlier number changes its meaning. A run with it on measures a different protocol and is not comparable with a default run on the Language family. New: `scripts/hpc/language_check.sbatch`, `scripts/language_ids.py`, `scripts/compare_language.py`. `check_logs.py` now prints the setting and fails a log that mixes the two. `compare_hooks.py` shares its pairing code with the new analysis through `redqueen/pairing.py`; its output is unchanged. No cluster run yet (PLAN T2, step 2.3).
+
 ## 2026-12-23: T1, no effect of the logging hooks detected on 100 paired scenarios
 
 **Run.** `hook_check.sbatch` with `N=100 TAG=t1_n100` on `rq-t1-hook-check` (`02fcdb9`), LeRobot `e581c1d`, output in `outputs/hook_check/t1_n100`. Both arms ran the same 100 LIBERO-10 loop-pool ids (sample seed 1, eval seed 1000, `n_action_steps` 10, cleaned instructions). The hooked arm used K=4 and a hold of 10 steps. All 100 pairs were valid. The decision rule was fixed before the run (PLAN T1, step 1.3, and D-09).

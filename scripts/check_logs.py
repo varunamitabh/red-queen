@@ -7,12 +7,15 @@ episodes.jsonl (arms and shards number their files from 0, so a bare file name i
 caps the number checked and says so. Verifies per episode: K action chunks per policy call, chunks that
 actually differ (a degenerate spread makes the disagreement score useless), VLM features captured,
 one call per n_action_steps, and a simulator state per step. Exits non-zero on failure.
+Prints each episodes.jsonl's original_language setting and fails one that mixes reworded and original
+episodes; rows written before the field existed had it off.
 """
 import argparse
 import json
 import sys
 import zipfile
 import zlib
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -60,6 +63,15 @@ def check_episode(row: dict, path: Path, label: str) -> list[str]:
     return problems
 
 
+def language_setting(rows: list[dict], label: str) -> tuple[str, list[str]]:
+    """The original_language line for one episodes.jsonl, and a problem if its rows mix two settings."""
+    values = [row.get("original_language") for row in rows]
+    seen = Counter("not recorded" if v is None else str(v) for v in values)
+    line = f"original_language in {label}: " + ", ".join(f"{v} {n}" for v, n in sorted(seen.items()))
+    mixed = len({bool(v) for v in values}) > 1
+    return line, [f"{label}: mixes original_language on and off"] if mixed else []
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument("dir")
@@ -72,10 +84,15 @@ def main(argv: list[str] | None = None) -> int:
         sys.exit(f"no episodes.jsonl under {root}")
     problems = []
     todo = []  # (row, the directory of the episodes.jsonl it came from)
+    settings = []
     for log in logs:
         rows = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
         if not rows:
             problems.append(f"{log.parent.relative_to(root)}: no episodes in {log.name}")
+        else:
+            line, mixed = language_setting(rows, str(log.relative_to(root)))
+            settings.append(line)
+            problems += mixed
         todo += [(row, log.parent) for row in rows]
     total = len(todo)
     if a.max_episodes is not None:
@@ -90,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
         problems += check_episode(row, path, label)
 
     print(f"\nchecked {len(todo)} of {total} episodes in {len(logs)} episodes.jsonl")
+    for line in settings:
+        print(line)
     verdict = "FAILED\n  " + "\n  ".join(problems) if problems else "OK: logs carry chunks, features and state"
     print("\n" + verdict)
     return 1 if problems else 0

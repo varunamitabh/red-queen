@@ -99,6 +99,7 @@ redqueen/            the library (pure numpy except lerobot_hooks.py)
   conformal.py       alarm threshold with a false-alarm guarantee, lead time
   stats.py           Wilson intervals, McNemar, AUROC, bootstrap lift
   language.py        instruction cleaning for LIBERO-plus
+  pairing.py         pairing two runs of the same scenarios
   assets.py          LIBERO-plus asset pack extraction
 configs/             sealed exam manifest + hash, LIBERO-plus task metadata
 scripts/             analysis and sampling tools that run anywhere

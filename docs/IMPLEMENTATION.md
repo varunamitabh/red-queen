@@ -127,7 +127,8 @@ The timestep baseline is divided by the suite's step limit, not by the episode's
 
 ### Helpers
 
-- `language.py`: `clean_instruction` removes the file-name suffix LIBERO-plus leaves in most instructions (for example `table 1` or `view 0 0 100 0 0 initstate 441`). Variants in the language family take their text from the task definition and are left alone.
+- `language.py`: `clean_instruction` removes the file-name suffix LIBERO-plus leaves in most instructions (for example `table 1` or `view 0 0 100 0 0 initstate 441`). Variants in the language family take their text from the task definition and are left alone by default. With `original_language` (`run_eval.py --original-language`) `rewrite_libero_tasks` gives them their base task's instruction instead: `base_instruction` cuts the task name at `_language_` and cleans what is left, and raises if that is not plain lowercase words, or if the registry holds no Language variant at all.
+- `pairing.py`: what the two paired comparisons (T1, T2) share: reading `episodes.jsonl` rows keyed by `(suite, registry index)`, the check that each arm ran exactly the saved ids once, the rate line with its Wilson interval, and the paired counts, exact McNemar and bootstrap interval.
 - `assets.py`: extracts the LIBERO-plus asset pack wherever its folders sit inside the zip, with a path-traversal check and a sentinel file to confirm success.
 
 ## Scripts
@@ -138,11 +139,13 @@ The timestep baseline is divided by the suite's step limit, not by the episode's
 | --- | --- |
 | `scripts/build_exam.py` | Builds the sealed exam manifest and its hash. Run once, before round 0. |
 | `scripts/sample_ids.py` | Prints 0-based task indices for `--env.task_ids` from the loop pool or validation split. Supports cell-balanced draws, shards, and filters by family and level. `--table` prints names instead. It loads the split through `splits.load_split`, so a manifest key the registry lacks stops it; `--suite` samples a suite outside the manifest for diagnostics. |
-| `scripts/check_logs.py` | Checks that a run's logs carry what the monitor needs: K chunks per call that actually differ, VLM features for every call, and a simulator state for every step. Checks every episode under the directory (`--max-episodes N` caps it and says so), each against the `.npz` beside its own `episodes.jsonl`, since arms and shards number their files from 0. Exits 1 on any problem, including a missing or unreadable file. |
+| `scripts/check_logs.py` | Checks that a run's logs carry what the monitor needs: K chunks per call that actually differ, VLM features for every call, and a simulator state for every step. Checks every episode under the directory (`--max-episodes N` caps it and says so), each against the `.npz` beside its own `episodes.jsonl`, since arms and shards number their files from 0. Prints each `episodes.jsonl`'s `original_language` values and reports a file that mixes on and off (a row without the field counts as off). Exits 1 on any problem, including a missing or unreadable file. |
 | `scripts/summarize_rollouts.py` | Success among valid episodes, by family and level, with Wilson intervals. Also counts episodes that touched success without holding it, and invalid episodes by reason. Rows are matched to scenarios with `splits.by_registry_index`; a valid episode in no family row is counted on its own line (stdout, beside the table). |
 | `scripts/analyze_search.py` | E2. Valid-failure rate per arm with Wilson intervals, the bootstrap lift of the adversary over uniform sampling, cells covered (`cells hit`) and cells with a failure, `raw hits` (valid episodes where the predicate fired at least once), an `unmatched` count of valid episodes not in the registry (kept in the rate, credited to no cell), and the cumulative failure curve by round. |
 | `scripts/analyze_monitor.py` | E1. Naive and time-matched AUROC for every score and the timestep baseline, plus the conformal alarm's catch rate and false alarms. Each valid row is read from the `.npz` beside its own `episodes.jsonl`; if any is missing it exits non-zero, naming them and their count, before printing a table. A valid row of an unknown suite raises (no default step limit). |
 | `scripts/compare_hooks.py` | T1. Pairs the two arms of a `hook_check.sbatch` run by `(suite, registry index)`: hooked "touched" is a row with a `first_success_step`, unhooked is `per_task[].metrics.successes` in `eval_info.json` (exactly one episode per task). Each arm must hold the saved `ids.json` list exactly, or it exits non-zero naming the missing, extra or repeated ids. Pairs whose hooked episode is invalid are dropped and counted by reason. Prints the run record, one line per pair, touched per arm with Wilson intervals, the four paired counts, exact McNemar, the paired difference (hooked minus unhooked) with a percentile bootstrap interval (10000 resamples, seed 0), stable success in the hooked arm, the disagreeing ids, and the branch of the PLAN T1/1.3 rule. The 5-per-100 threshold scales with the valid pairs; under 90 valid pairs it says pipeline check, not a verdict. |
+| `scripts/language_ids.py` | T2. Draws `--n` Language Instructions variants of LIBERO-10 from the loop pool, `--n`/10 from each of the 10 base tasks, and prints their 0-based indices. `--n` must be a positive multiple of 10, and a base task with too few ids raises. Task ids 1401 and 1292 (1-based, as in the classification file; registry indices 1400 and 1291) are never drawn: LIBERO-plus's text for them is defective. |
+| `scripts/compare_language.py` | T2. Pairs the `reworded` and `original` arms of a `language_check.sbatch` run by `(suite, registry index)`. It stops, comparing nothing, if an arm did not run exactly the saved ids, a pair's `task_name` or `init_state_id` differ, the two instructions of any pair are equal, an original row is not its base task's instruction, a row's `original_language` does not match its arm, or `k_samples`, `stable_steps`, `clean_language` or `lerobot_args` differ between rows. It prints one entry per pair with both instructions, then stable success (the measure) and touched per arm with Wilson intervals, the four paired counts, exact McNemar and the paired difference (original minus reworded) with its bootstrap interval, the per-base-task table, invalid pairs by reason (a pair is dropped if either episode is invalid), and the branch of the PLAN T2/2.3 rule; under 54 valid pairs it says pipeline check, not a verdict. |
 
 ### Cluster (`scripts/hpc/`)
 
@@ -157,6 +160,7 @@ The timestep baseline is divided by the suite's step limit, not by the episode's
 | `diagnose.sbatch` | The instruction-suffix diagnostic described in [RESULTS.md](RESULTS.md). Only the `obj_raw` arm passes `--raw-language`; the other two arms use `run_eval.py`'s default cleaning. |
 | `rollout.sbatch` | Logged rollouts over a SLURM job array. Settings by environment variable: `SPLIT`, `N`, `SEED`, `NAS` (n_action_steps), `K` (chunks per call), `TAG`. Each shard writes to its own directory and never overwrites an earlier run. |
 | `hook_check.sbatch` | T1. The same loop-pool ids run twice, without hooks and then with them (K=4, stable steps 10), with identical `lerobot-eval` flags (`n_action_steps` 10, batch size 1, one `--seed`). The ids are drawn once into `ids.json`, and `run.txt` records the directory the job ran in (physical path), the commit, the LeRobot commit and both seeds. Settings by environment variable: `N` (default 100), `SAMPLE_SEED` (which ids, default 1), `EVAL_SEED` (rollout seed, default 1000), `TAG`; the rest of the protocol is fixed in the script. Writes to `$RQ_OUT/hook_check/$TAG` (with a timestamp appended if that exists). A failed arm stops the job; after both arms it runs `check_logs.py` on the hooked one and then `compare_hooks.py`, and exits non-zero if either failed. |
+| `language_check.sbatch` | T2. The same Language variants run twice, both hooked (K=4, stable steps 10, `n_action_steps` 10, batch size 1, one `--seed`): arm `reworded` with the default protocol, arm `original` with `--original-language` added. The ids are drawn once, before the run directory is made, and saved in `ids.json`; `run.txt` records the directory, commits and seeds. Settings by environment variable: `N` (scenarios per arm, default 60), `SAMPLE_SEED` (default 1), `EVAL_SEED` (default 1000), `TAG`. Writes to `$RQ_OUT/language_check/$TAG` (with a timestamp appended if that exists). A failed arm stops the job; after both arms it runs `check_logs.py` on each and then `compare_language.py`, and exits non-zero if any failed. |
 | `search.sbatch` | E2. Settings by environment variable: `ROUNDS`, `BATCH` (episodes per arm per round), `SEED`, `NAS`, `K`, `SUITE`, `ARMS`, `TAG`. Checks the logs of every arm and runs the E2 analysis when the search finishes, then exits non-zero if any arm's check failed. |
 | `search.py` | The E2 search loop: both arms, one process, alternating rounds (see below). |
 | `run_eval.py` | `lerobot-eval` with the project's protocol applied in-process (see below). |
@@ -177,7 +181,7 @@ Each episode writes `episodes/<suite>_<task>_<n>.npz`:
 
 and appends one JSON row to `episodes.jsonl` with:
 
-- run settings: `run_tag`, `k_samples`, `stable_steps`, `clean_language`, and the full LeRobot argument string;
+- run settings: `run_tag`, `k_samples`, `stable_steps`, `clean_language`, `original_language` (Language variants got their base task's instruction; rows written before 2026-12-23 lack it, which means off), and the full LeRobot argument string;
 - the scenario: `suite`, `task_index`, `task_name`, `instruction`, `init_state_id`;
 - the outcome: `steps`, `n_calls`, `success` (stable), `first_success_step`, `stable_step`, `valid`, `invalid_reasons`, `wall_s`.
 
@@ -188,6 +192,7 @@ These settings apply to every logged run unless a flag changes them.
 | Setting | Value | Why |
 | --- | --- | --- |
 | Instructions | Cleaned of file-name suffixes (`--raw-language` turns this off) | The suffixes alone took easy variants from 15/20 to 2/20. Recorded per episode as `clean_language`. |
+| Language variants | Their reworded text (`--original-language` gives the base task's instruction) | Off except in the T2 comparison. Recorded per episode as `original_language`. |
 | Success | Stable for 10 consecutive steps (`--stable-steps`) | Prevents one-frame successes from counting. |
 | Chunks per call, K | 4 (`--k-samples`) | Enough spread for the disagreement score at a modest cost. |
 | `n_action_steps` | 10 | Actions executed from each 50-step chunk before the policy is asked again. Calibration measured 10, 50 and 1. |
@@ -213,7 +218,7 @@ A Hugging Face token is optional. If `$RQ_ROOT/.hf_token` exists, `env.sh` expor
 
 ## Tests
 
-`pytest -q` runs the suite (160 tests on 2026-12-22) in about 20 s, with no simulator or GPU. The hook tests import torch (D-08). They cover:
+`pytest -q` runs the suite (231 tests on 2026-12-23) in about 25 s, with no simulator or GPU. The hook tests import torch (D-08). They cover:
 
 - statistics against known values (Wilson, McNemar, AUROC with ties);
 - the monitor scores, and that the timestep cheat looks perfect naively and scores chance when time-matched;
@@ -232,6 +237,8 @@ A Hugging Face token is optional. If `$RQ_ROOT/.hf_token` exists, `env.sh` expor
 - `sample_ids.py`, `summarize_rollouts.py` and `analyze_search.py` (`tests/test_t0_analysis_scripts.py`), on rows written by the real recorder and the real classification file: `sample_ids.py` output is pinned by digests of the pre-change script's output (default arguments, validation, shards, `--table`, filters), the manifest-mismatch stop and the `--suite` path are exercised, and both analysis scripts must put registry index 288 and 289 in different families and print the count of valid rows they cannot match.
 
 - T1's job and analysis (`tests/test_t1_hook_check.py`): paired counts, rates and McNemar against hand-worked values, the interval against the exactly computed distribution, id mismatches and invalid pairs, each branch and boundary of the decision rule, and `hook_check.sbatch` under bash with stubbed `python` and `git`, plus one run with the real sampler, log check and analysis around a fake `lerobot-eval`. The `eval_info.json` shape follows a cluster log of 2026-12-22; that an unhooked success means the predicate fired is unverified until CLUSTER CHECK T1/1.3.
+
+- T2's flag, draw, analysis and job (`tests/test_t2_language.py`): the conversion on real task names against hand-written text, the draw's balance and exclusions, paired counts and every branch of the decision rule, each way the arms can be wrong, `language_check.sbatch` under bash with stubbed `python` and `git`, and one run of the job with the real draw, `run_eval.py`, hooks, recorder, log check and analysis around fake `lerobot`, `libero` and `lerobot-eval` modules. That the policy's tokenizer receives `task.language` is unverified until CLUSTER CHECK T2/2.3.
 
 ## Differences from the design
 

@@ -20,14 +20,11 @@ from pathlib import Path
 import numpy as np
 
 import redqueen
-from redqueen.stats import mcnemar_exact, paired_discordant, wilson_interval
+from redqueen.pairing import Key, check_ids, logged_rows, paired_lines, rate
 
 SUITE = "libero_10"  # the suite hook_check.sbatch runs
 ALPHA = 0.05
 MIN_VERDICT_PAIRS = 90  # the PLAN 1.3 rule is set for 100 pairs; far fewer is only a check of the pipeline
-N_BOOT, BOOT_SEED = 10_000, 0
-
-Key = tuple[str, int]
 
 
 def unhooked_outcomes(path: Path) -> list[tuple[Key, bool]]:
@@ -38,33 +35,6 @@ def unhooked_outcomes(path: Path) -> list[tuple[Key, bool]]:
             raise SystemExit(f"{path}: {key[0]} {key[1]} has {len(successes)} episodes, expected exactly 1")
         entries.append((key, bool(successes[0])))
     return entries
-
-
-def hooked_rows(path: Path) -> list[tuple[Key, dict]]:
-    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    return [((r["suite"], int(r["task_index"])), r) for r in rows]
-
-
-def check_ids(saved: list[Key], arms: dict[str, list[Key]]) -> None:
-    """Stops unless ids.json has no repeats and every arm ran exactly those scenarios, once each."""
-    want = Counter(saved)
-    problems = []
-    for name, keys in {"ids.json": saved, **arms}.items():
-        got = Counter(keys)
-        for what, bad in (("missing", set(want) - set(got)), ("not in the saved list", set(got) - set(want)),
-                          ("more than once", {k for k, n in got.items() if n > 1})):
-            if bad:
-                problems.append(f"{name}: {what} " + ", ".join(f"{s} {i}" for s, i in sorted(bad)))
-    if problems:
-        raise SystemExit("the arms cannot be paired:\n  " + "\n  ".join(problems))
-
-
-def diff_interval(diff: np.ndarray) -> tuple[float, float]:
-    """95% percentile bootstrap interval of the mean paired difference, resampling pairs."""
-    rng = np.random.default_rng(BOOT_SEED)
-    means = rng.choice(diff, size=(N_BOOT, len(diff))).mean(axis=1)
-    low, high = np.percentile(means, [2.5, 97.5])
-    return float(low), float(high)
 
 
 def plan_rule(n: int, unhooked_touched: int, only_unhooked: int, only_hooked: int, p: float) -> str:
@@ -80,11 +50,6 @@ def plan_rule(n: int, unhooked_touched: int, only_unhooked: int, only_hooked: in
         return ("TOO FEW SUCCESSES: unhooked touched is at most 5 per 100, so the baseline is the problem "
                 "and E2 needs easier scenarios (--levels).")
     return "NO EFFECT DETECTED: report the difference and its interval, then rerun E1 and E2."
-
-
-def rate(label: str, k: int, n: int) -> str:
-    low, high = wilson_interval(k, n)
-    return f"{label}: {k}/{n} = {100 * k / n:.1f}% (Wilson 95% {100 * low:.1f}% to {100 * high:.1f}%)"
 
 
 def pair_line(key: Key, unhooked: bool, row: dict) -> str:
@@ -103,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     record = (run / "run.txt").read_text().rstrip()
     saved = [(SUITE, int(i)) for i in json.loads((run / "ids.json").read_text())]
     unhooked = unhooked_outcomes(run / "unhooked" / "lerobot" / "eval_info.json")
-    hooked = hooked_rows(run / "hooked" / "episodes.jsonl")
+    hooked = logged_rows(run / "hooked" / "episodes.jsonl")
     check_ids(saved, {"unhooked": [k for k, _ in unhooked], "hooked": [k for k, _ in hooked]})
     u_of, row_of = dict(unhooked), dict(hooked)
 
@@ -126,20 +91,10 @@ def main(argv: list[str] | None = None) -> int:
 
     u = np.array([u_of[k] for k in valid], dtype=bool)
     h = np.array([row_of[k]["first_success_step"] is not None for k in valid], dtype=bool)
-    only_u, only_h = paired_discordant(u, h)
-    p_value = mcnemar_exact(only_u, only_h)
-    diff = h.astype(float) - u.astype(float)
-    low, high = diff_interval(diff)
+    paired, only_u, only_h, p_value = paired_lines("unhooked", u, "hooked", h)
     print(rate("touched unhooked", int(u.sum()), n))
     print(rate("touched hooked", int(h.sum()), n))
-    print(f"paired: both {int((u & h).sum())}, unhooked only {only_u}, hooked only {only_h}, "
-          f"neither {int((~u & ~h).sum())}")
-    print(f"exact McNemar p = {p_value:.3g}")
-    print(f"difference hooked - unhooked: {100 * diff.mean():+.1f} points (95% bootstrap {100 * low:+.1f} to "
-          f"{100 * high:+.1f}; {N_BOOT} resamples, seed {BOOT_SEED})")
-    if not only_u + only_h:
-        print("WARNING: no pair disagrees, so the bootstrap interval has zero width; it does not bound "
-              "the size of a difference.")
+    print("\n".join(paired))
     print(rate("stable success (hooked arm only)", sum(row_of[k]["success"] for k in valid), n))
     for label, ids in (("unhooked only", [k for k, a, b in zip(valid, u, h, strict=True) if a and not b]),
                        ("hooked only", [k for k, a, b in zip(valid, u, h, strict=True) if b and not a])):

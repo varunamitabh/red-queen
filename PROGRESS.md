@@ -10,7 +10,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-23)
 
-- **Resume here:** T0 and T1 are merged into `main`. T2 (PLAN T2) was approved by the user on 2026-12-23 and is in progress in `.worktrees/t2-language`: step 2.2 is being built. Step 2.1 (the user prints the T1 instructions, no GPU) is awaited; if it shows wrong text, stop 2.2 and plan a fix.
+- **Resume here:** T0 and T1 are merged into `main`. T2 (PLAN T2) was approved by the user on 2026-12-23 and is in progress in `.worktrees/t2-language`: step 2.2 is being built. Step 2.1 PASS 2026-12-23. To do at the 2.2 checkpoint: tick 2.1 in PLAN.md.
 - **Pushed:** `rq-t0-audit` (at `67fb44e`) and `rq-t1-hook-check` (at `02fcdb9`). `main` is not pushed and is ahead of `origin/main`. The user's cluster clone is on `rq-t1-hook-check`.
 - Code base: `149fb98` on `main` (T1 merged 2026-12-23). 160 tests pass locally in about 14 s; the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
@@ -22,7 +22,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Done:** T1 — do the logging hooks change the success rate (PLAN T1), user, 2026-12-22. Branch `rq-t1-hook-check`; worktree removed after the merge. Step 1.1 done (old ids confirmed, RESULTS 2026-12-22 correction). Step 1.2 PASS and committed (`02fcdb9`). Branch pushed 2026-12-22 (user's OK). CLUSTER CHECK T1/1.3 run A (`t1_proving`, N=2) passed all ten items 2026-12-22. Run B (`t1_n100`, N=100) 2026-12-23: all items hold, verdict NO EFFECT DETECTED (RESULTS 2026-12-23). Gate T1 met. **Merged into `main` 2026-12-23** (user's OK; merge `149fb98`, reviewer AUDIT PASS, 160 tests). Not pushed.
 
-**Approved, in progress:** T2 — why the Language Instructions scenarios almost never succeed (PLAN T2), user, 2026-12-23. Worktree `.worktrees/t2-language`, branch `rq-t2-language`. Step 2.1 awaited from the user; step 2.2 building; step 2.3 after 2.2. It comes before the E1 and E2 reruns.
+**Approved, in progress:** T2 — why the Language Instructions scenarios almost never succeed (PLAN T2), user, 2026-12-23. Worktree `.worktrees/t2-language`, branch `rq-t2-language`. Step 2.1 PASS 2026-12-23 (user, T1 log `t1_n100/hooked`): 30 rows, each a rewording of its own task, no suffix, none empty or equal to the original; 1401 shows the junk text as predicted. About half stay close to the original wording (for example 1317, 1160, 1295), and the 30 cover 8 of the 10 base tasks. Step 2.2 building; step 2.3 after 2.2. It comes before the E1 and E2 reruns.
 
 **Proposed, waiting for the user's yes:**
 
@@ -51,7 +51,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | The logged action dim is `action_feature.shape[0]` of the real SmolVLA config (the hooks fall back to 7 when it is absent) | `lerobot_hooks` K-sample patch; tests in T0/0.5 | closed 2026-12-22: CHECK T0/0.5 `cc05`, dim 7 = actions dim 7 in all 20 episodes |
 | `sample_actions` returns `(batch, horizon, padded dim)`, and SmolVLA's chunk horizon is 50 | T0/0.5 fakes | closed 2026-12-22: CHECK T0/0.5 `cc05`, `chunks (52, 4, 50, 7)`, horizon 50 in all 20 episodes |
 | The K rows of one call differ only by their noise sample | disagreement score; T0/0.5 fakes | closed 2026-12-22: CHECK T0/0.5 `cc05`, disagreement min 0.018–0.068 on the two episodes printed, never 0 |
-| Language variants reach the policy with their BDDL text, unchanged and without a suffix | T2; `language.py` docstring | source read 2026-12-23 (LIBERO-plus `4976dc3`, LeRobot `e581c1d`); open until T2/2.1 confirms it from the T1 log |
+| Language variants reach the policy with their BDDL text, unchanged and without a suffix | T2; `language.py` docstring | source read 2026-12-23 (LIBERO-plus `4976dc3`, LeRobot `e581c1d`); closed 2026-12-23: T2/2.1, 30 of 30 rows in the T1 log (the text in the environment; tokens after truncation are not logged) |
 | One extra `check_success()` at reset does not change the episode | validity gate | open (U1) |
 
 ## Decisions already made by the user (do not re-ask)

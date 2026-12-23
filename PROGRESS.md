@@ -10,7 +10,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-23)
 
-- **Resume here:** T0 and T1 are both merged into `main`. No agent is running, no step is in progress, no worktree is open and no cluster job is awaited. T2 (PLAN T2) is planned but **not approved**; the first action is to get the user's yes. Step 2.1 is a read of an existing log on the cluster and needs no build.
+- **Resume here:** T0 and T1 are merged into `main`. T2 (PLAN T2) was approved by the user on 2026-12-23 and is in progress in `.worktrees/t2-language`: step 2.2 is being built. Step 2.1 (the user prints the T1 instructions, no GPU) is awaited; if it shows wrong text, stop 2.2 and plan a fix.
 - **Pushed:** `rq-t0-audit` (at `67fb44e`) and `rq-t1-hook-check` (at `02fcdb9`). `main` is not pushed and is ahead of `origin/main`. The user's cluster clone is on `rq-t1-hook-check`.
 - Code base: `149fb98` on `main` (T1 merged 2026-12-23). 160 tests pass locally in about 14 s; the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
@@ -22,11 +22,12 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Done:** T1 — do the logging hooks change the success rate (PLAN T1), user, 2026-12-22. Branch `rq-t1-hook-check`; worktree removed after the merge. Step 1.1 done (old ids confirmed, RESULTS 2026-12-22 correction). Step 1.2 PASS and committed (`02fcdb9`). Branch pushed 2026-12-22 (user's OK). CLUSTER CHECK T1/1.3 run A (`t1_proving`, N=2) passed all ten items 2026-12-22. Run B (`t1_n100`, N=100) 2026-12-23: all items hold, verdict NO EFFECT DETECTED (RESULTS 2026-12-23). Gate T1 met. **Merged into `main` 2026-12-23** (user's OK; merge `149fb98`, reviewer AUDIT PASS, 160 tests). Not pushed.
 
+**Approved, in progress:** T2 — why the Language Instructions scenarios almost never succeed (PLAN T2), user, 2026-12-23. Worktree `.worktrees/t2-language`, branch `rq-t2-language`. Step 2.1 awaited from the user; step 2.2 building; step 2.3 after 2.2. It comes before the E1 and E2 reruns.
+
 **Proposed, waiting for the user's yes:**
 
-1. **T2, the Language Instructions family** (PLAN T2; 1/30 in both arms, RESULTS 2026-12-23). The source shows no text-delivery bug. 2.1 confirms it from the T1 log, 2.2 builds a reworded-against-original comparison, 2.3 runs it (about 1 h 5 min of GPU). It comes before the E1 and E2 reruns.
-2. **Plan the E1 rerun.** Needs U2 answered first.
-3. **Plan the E2 rerun.** Uniform sampling fails about 82% of the time, so the lift is capped at about 1.22x; the pool or the measure needs a decision.
+1. **Plan the E1 rerun.** Needs U2 answered first.
+2. **Plan the E2 rerun.** Uniform sampling fails about 82% of the time, so the lift is capped at about 1.22x; the pool or the measure needs a decision.
 
 ## Open questions for the user
 

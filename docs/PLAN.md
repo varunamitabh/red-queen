@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.4 (2026-12-23). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.5 (2026-12-23). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -95,7 +95,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **Not in T1.** Changing any hook, U1 (the extra reset check), and a K=1 arm. Each only matters if 1.3 shows a difference.
 
-## T2: Why do the Language Instructions scenarios almost never succeed? (worktree `t2-language`, branch `rq-t2-language`, from `main`) — PROPOSED 2026-12-23
+## T2: Why do the Language Instructions scenarios almost never succeed? (worktree `t2-language`, branch `rq-t2-language`, from `main`) — APPROVED 2026-12-23
 
 **Why.** The family touched the goal in 1/30 scenarios in both T1 arms, against 22/70 (unhooked) and 18/70 (hooked) in the other families. It is about 30% of the LIBERO-10 loop pool. Either the policy gets the wrong text, or it is sensitive to rewording, or it fails these ten base scenes whatever the text says. Each answer changes the E1 and E2 reruns differently.
 
@@ -143,3 +143,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-22 v0.2: T0 done and merged; T1 proposed.
 - 2026-12-23 v0.3: T1 done and merged.
 - 2026-12-23 v0.4: T2 proposed.
+- 2026-12-23 v0.5: T2 approved.

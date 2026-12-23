@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.3 (2026-12-23). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.4 (2026-12-23). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -95,9 +95,45 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **Not in T1.** Changing any hook, U1 (the extra reset check), and a K=1 arm. Each only matters if 1.3 shows a difference.
 
+## T2: Why do the Language Instructions scenarios almost never succeed? (worktree `t2-language`, branch `rq-t2-language`, from `main`) — PROPOSED 2026-12-23
+
+**Why.** The family touched the goal in 1/30 scenarios in both T1 arms, against 22/70 (unhooked) and 18/70 (hooked) in the other families. It is about 30% of the LIBERO-10 loop pool. Either the policy gets the wrong text, or it is sensitive to rewording, or it fails these ten base scenes whatever the text says. Each answer changes the E1 and E2 reruns differently.
+
+**What the source already shows** (read 2026-12-23: this repo, LIBERO-plus `4976dc3`, LeRobot `e581c1d`):
+
+- Our cleaning leaves the family alone. LIBERO-plus reads its text from the variant's BDDL file and LeRobot passes `task.language` on unchanged. No suffix and no return to the original text was found, so the November bug is not repeated in the source.
+- In all 186 loop-pool variants the BDDL text is present and differs from the original, and everything else in the file, goal included, equals the base task's file. Swapping the text back therefore changes only the text.
+- Two upstream defects: id 1401 (in T1) reads "Here are 20 variations of the given instruction while maintaining its core meaning", so the policy is never told the task; id 1292 (not in T1) has 54 words and probably exceeds SmolVLA's 48-token limit.
+
+- [ ] **2.1 Read the text the policy received in T1 (user, no GPU).** Print `task_name` and `instruction` for the 30 Language rows of `outputs/hook_check/t1_n100/hooked/episodes.jsonl`.
+  - **PASS IF** there are 30 rows, each a rewording of its own task with no file-name suffix, except 1401, which shows the junk text.
+  - **FAIL IF** a row carries a suffix, belongs to another task, is empty, or equals the original instruction. Then text delivery is the bug: stop, and replace 2.2 and 2.3 with a fix.
+
+- [ ] **2.2 One job that runs the same Language scenarios with the reworded and with the original instruction.**
+  - `run_eval.py` gets `--original-language`: Language variants receive their base task's instruction (the task name cut at `_language_`, then the existing cleaning). Off by default; refused together with `--raw-language`. A Language name it cannot convert raises.
+  - Every episode row records the setting (I6). This adds a field, so the builder labels it under §7 and updates IMPLEMENTATION.md and `check_logs.py`; old rows without the field stay readable.
+  - New `scripts/hpc/language_check.sbatch`, modelled on `hook_check.sbatch`: draws the ids once, saves them with the commit, and runs a `reworded` and an `original` arm with the same seed and otherwise identical flags. Both arms are hooked, K=4, hold of 10 steps. It runs `check_logs.py` on both arms, then the analysis; any failure fails the job, and it never overwrites a run.
+  - The draw: loop pool only, LIBERO-10, Language family, 6 ids for each of the 10 base tasks, without 1401 and 1292 (named in the code with the reason). A base task with too few ids raises.
+  - The analysis pairs rows by `(suite, registry index)`, reusing the pairing and `redqueen/stats.py` instead of copying them. It prints stable success and touched per arm with Wilson intervals, the four paired counts, exact McNemar, the per-base-task table, invalid pairs by reason, and the verdict by the rule below. It stops if the two arms' instructions are equal for any pair, or if an `original` row is not its base instruction.
+  - Tests: the conversion on real names from `configs/task_classification.json`, with expected text written by hand; other families unchanged by the flag; the draw's balance, exclusions and split; both arms get identical ids, seed and shared flags (stub python); known paired counts; each branch of the verdict; equal instructions stop the analysis.
+  - Checkpoint: the suite passes; `bash -n`; §11.6 lint.
+  - No change to the oracle, the validity gate, the splits, the exam or the default protocol.
+
+- [ ] **2.3 CLUSTER CHECK: 60 scenarios per arm (user).** `N=10` first, to prove the job end to end, then 60. At about 31 s per episode, 60 pairs take about 1 h 5 min plus loading. The measure is **stable success**; touched is reported beside it. The rule is fixed before the run, for at least 54 valid pairs (fewer is a pipeline check). The first case that applies decides:
+  - **Original stable success at most 5%:** the text is not the cause. The policy or our setup fails these base scenes even as shipped. Stop and investigate before any rerun.
+  - **Original higher, McNemar p < 0.05:** the rewording costs success. The failures are real, and the family stays in the pool.
+  - **Reworded higher, p < 0.05:** unexpected. Stop and investigate.
+  - **Otherwise:** inconclusive. Report the paired difference and its interval, and claim nothing.
+  - Power (simulated): from a reworded rate of 3%, 60 pairs detect an original rate of 30% about 93% of the time, 20% about 70%, and 15% about 46%. 30 pairs would detect 30% only about 70% of the time.
+  - Limit: the 60 original-text episodes come from only 10 base scenes, so they are not independent. McNemar treats them as if they were; the per-task table shows whether one or two tasks carry the result.
+
+**Gate T2:** 2.1 pasted back; 2.2 has a reviewer PASS; 2.3 judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge.
+
+**Not in T2.** Removing defective ids from the pool (U6), changing the exam, longer token limits, instruction cleaning for other families, and any training on reworded text.
+
 ## Next tasks (to be planned after T0 and the open questions)
 
-Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). `analyze_search.py`'s docstring wrongly says `raw hits` was called "touched" in RESULTS 2026-12-02; two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit). `docs/IMPLEMENTATION.md` ("Tests") and a comment in `tests/test_t1_hook_check.py` still call "unhooked success means the predicate fired" unverified; T1/1.3 run A closed it (T1 merge audit).
+Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). `analyze_search.py`'s docstring wrongly says `raw hits` was called "touched" in RESULTS 2026-12-02; two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit). `docs/IMPLEMENTATION.md` ("Tests") and a comment in `tests/test_t1_hook_check.py` still call "unhooked success means the predicate fired" unverified; T1/1.3 run A closed it (T1 merge audit). Cleaning leaves a stray "moved" at the end of 187 LIBERO-Goal Objects Layout instructions (for example id 1913), and the test regex misses it; no LIBERO-10 name is affected (T2 research).
 
 From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecoverable-failure rule for lead time; step 5's feature probe with a task-level split; step 6's failure map and phase taxonomy; step 7's first release with E0.
 
@@ -106,3 +142,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-22 v0.1: first draft; T0 from the audit.
 - 2026-12-22 v0.2: T0 done and merged; T1 proposed.
 - 2026-12-23 v0.3: T1 done and merged.
+- 2026-12-23 v0.4: T2 proposed.

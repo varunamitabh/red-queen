@@ -10,7 +10,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-23)
 
-- **Resume here:** T0 and T1 are both merged into `main`. No agent is running, no step is in progress, no worktree is open and no cluster job is awaited. The first action is to get the user's yes on the next task (Next steps, "Proposed"); the Language Instructions check is the recommended one, and it needs a plan in PLAN.md first.
+- **Resume here:** T0 and T1 are both merged into `main`. No agent is running, no step is in progress, no worktree is open and no cluster job is awaited. T2 (PLAN T2) is planned but **not approved**; the first action is to get the user's yes. Step 2.1 is a read of an existing log on the cluster and needs no build.
 - **Pushed:** `rq-t0-audit` (at `67fb44e`) and `rq-t1-hook-check` (at `02fcdb9`). `main` is not pushed and is ahead of `origin/main`. The user's cluster clone is on `rq-t1-hook-check`.
 - Code base: `149fb98` on `main` (T1 merged 2026-12-23). 160 tests pass locally in about 14 s; the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
@@ -24,7 +24,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Proposed, waiting for the user's yes:**
 
-1. **Check the Language Instructions family** (1/30 in both arms, RESULTS 2026-12-23): is the text the policy receives right? It decides whether 30% of the loop pool means anything, so it comes before the E1 and E2 reruns.
+1. **T2, the Language Instructions family** (PLAN T2; 1/30 in both arms, RESULTS 2026-12-23). The source shows no text-delivery bug. 2.1 confirms it from the T1 log, 2.2 builds a reworded-against-original comparison, 2.3 runs it (about 1 h 5 min of GPU). It comes before the E1 and E2 reruns.
 2. **Plan the E1 rerun.** Needs U2 answered first.
 3. **Plan the E2 rerun.** Uniform sampling fails about 82% of the time, so the lift is capped at about 1.22x; the pool or the measure needs a decision.
 
@@ -35,6 +35,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 - **U3** — `_sim_state` and the VLM feature capture in `lerobot_hooks.py` swallow every exception (`except Exception`). A missing state is caught later by `check_logs.py`, and a missing feature raises, so neither is silent end to end. Narrow them to the exceptions actually expected (needs the LeRobot source or a Tier C run to know which), or leave them with a comment saying why?
 - **U5** — Since T0/0.2, `check_logs.py` checks every row, and a crashed episode is logged with empty chunks (shape `(0,)`), so one crashed episode in a 400-episode shard now fails `rollout.sbatch` after the rollout has finished and before the summary (the episodes stay on disk). Keep that, or have the checker count crashed rows and report them without failing the job?
 - **U4** — `shellcheck` is not installed. It would catch quoting bugs in the SLURM scripts. Install it (Homebrew), or keep `bash -n` only?
+- **U6** — LIBERO-plus ships at least one Language variant whose text never states the task (loop-pool id 1401) and one that probably exceeds SmolVLA's token limit (1292). A failure there says nothing about the policy, but the validity gate passes them. Exclude such ids from the loop pool by a named list, or keep them and report them separately? The exam ids were deliberately not inspected; the same defect may be there, and the exam manifest cannot be changed.
 
 ## Unverified assumptions (close each with a Tier C result or a source read)
 
@@ -49,6 +50,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | The logged action dim is `action_feature.shape[0]` of the real SmolVLA config (the hooks fall back to 7 when it is absent) | `lerobot_hooks` K-sample patch; tests in T0/0.5 | closed 2026-12-22: CHECK T0/0.5 `cc05`, dim 7 = actions dim 7 in all 20 episodes |
 | `sample_actions` returns `(batch, horizon, padded dim)`, and SmolVLA's chunk horizon is 50 | T0/0.5 fakes | closed 2026-12-22: CHECK T0/0.5 `cc05`, `chunks (52, 4, 50, 7)`, horizon 50 in all 20 episodes |
 | The K rows of one call differ only by their noise sample | disagreement score; T0/0.5 fakes | closed 2026-12-22: CHECK T0/0.5 `cc05`, disagreement min 0.018–0.068 on the two episodes printed, never 0 |
+| Language variants reach the policy with their BDDL text, unchanged and without a suffix | T2; `language.py` docstring | source read 2026-12-23 (LIBERO-plus `4976dc3`, LeRobot `e581c1d`); open until T2/2.1 confirms it from the T1 log |
 | One extra `check_success()` at reset does not change the episode | validity gate | open (U1) |
 
 ## Decisions already made by the user (do not re-ask)

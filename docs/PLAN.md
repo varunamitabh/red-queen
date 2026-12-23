@@ -105,11 +105,11 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 - In all 186 loop-pool variants the BDDL text is present and differs from the original, and everything else in the file, goal included, equals the base task's file. Swapping the text back therefore changes only the text.
 - Two upstream defects: id 1401 (in T1) reads "Here are 20 variations of the given instruction while maintaining its core meaning", so the policy is never told the task; id 1292 (not in T1) has 54 words and probably exceeds SmolVLA's 48-token limit.
 
-- [ ] **2.1 Read the text the policy received in T1 (user, no GPU).** Print `task_name` and `instruction` for the 30 Language rows of `outputs/hook_check/t1_n100/hooked/episodes.jsonl`.
+- [C] **2.1 Read the text the policy received in T1 (user, no GPU).** Done 2026-12-23: PASS, 30 rows as expected. Print `task_name` and `instruction` for the 30 Language rows of `outputs/hook_check/t1_n100/hooked/episodes.jsonl`.
   - **PASS IF** there are 30 rows, each a rewording of its own task with no file-name suffix, except 1401, which shows the junk text.
   - **FAIL IF** a row carries a suffix, belongs to another task, is empty, or equals the original instruction. Then text delivery is the bug: stop, and replace 2.2 and 2.3 with a fix.
 
-- [ ] **2.2 One job that runs the same Language scenarios with the reworded and with the original instruction.**
+- [x] **2.2 One job that runs the same Language scenarios with the reworded and with the original instruction.**
   - `run_eval.py` gets `--original-language`: Language variants receive their base task's instruction (the task name cut at `_language_`, then the existing cleaning). Off by default; refused together with `--raw-language`. A Language name it cannot convert raises.
   - Every episode row records the setting (I6). This adds a field, so the builder labels it under §7 and updates IMPLEMENTATION.md and `check_logs.py`; old rows without the field stay readable.
   - New `scripts/hpc/language_check.sbatch`, modelled on `hook_check.sbatch`: draws the ids once, saves them with the commit, and runs a `reworded` and an `original` arm with the same seed and otherwise identical flags. Both arms are hooked, K=4, hold of 10 steps. It runs `check_logs.py` on both arms, then the analysis; any failure fails the job, and it never overwrites a run.

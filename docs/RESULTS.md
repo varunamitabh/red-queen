@@ -2,6 +2,14 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-24: code change for T4, the rollout job's scenarios and seed are fixed and recorded
+
+!! BREAKS COMPARABILITY: success rates of `rollout.sbatch` runs from now on are not comparable with its earlier runs (the discarded first E1 batch and the 20-id runs of 2026-12-02 and 2026-12-22): the pool it draws from now leaves out two ids, so the same `N` and `SEED` draw different ids. The seed is also passed explicitly now; whether it differs from what those runs used is unknown (LeRobot's default was not checked).
+
+!! BREAKS LOG FORMAT: rows written by `rollout.sbatch` gain `experiment` (E1) and `eval_seed`; rows of the T1 and T2 jobs gain `eval_seed` if rerun. Older rows stay readable, and `check_logs.py` asks only E1 and E2 rows for the seed.
+
+`rollout.sbatch` now leaves out LIBERO-10 task ids 1401 and 1292 (663 of the 665 loop-pool scenarios are drawable), passes `--seed` (`EVAL_SEED`, default 1000; before, none was passed and LeRobot's default applied), takes its shard count from `NSHARDS`, and refuses an existing shard directory instead of writing a timestamped copy beside it. No earlier E1 number is in use. Checked on the laptop only; the cluster proof is PLAN T4, step 4.4.
+
 ## 2026-12-24: T3, the E2 rerun: the adversary finds failures faster than uniform sampling, by finding the Language weakness (lift 1.13x)
 
 **Run.** `search.sbatch` with `ROUNDS=10 BATCH=20 SEED=1 TAG=t3_full` on `rq-t3-e2-rerun` (`830d260`, read from the cluster clone after the run), job 56706667, COMPLETED 0:0 in 10,676 s, output in `outputs/search/t3_full`. One search on the LIBERO-10 loop pool without the two defective Language ids (663 scenarios, 14 cells), 200 episodes per arm. Sampler seed 1, eval seed 1000 on all 400 rows, `n_action_steps` 10, K=4, hold of 10 steps, cleaned instructions. No episode was invalid or unmatched, and neither defective id ran. The decision rule was fixed before the run (PLAN T3, step 3.3).

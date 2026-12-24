@@ -5,12 +5,16 @@
 Only the open splits can be sampled: the loop pool (the default) and, with --split validation,
 the validation split. The sealed tiers cannot be loaded here (redqueen/splits.py). The draw is
 spread evenly over (family, level) cells so a small sample still covers every loop family.
+
+--drop-defective leaves out the scenarios in redqueen.splits.DEFECTIVE, lists them on stderr and refuses
+an --n above what is left. It is off by default, so that earlier draws can be repeated.
 """
 import argparse
 import random
+import sys
 
 from redqueen.scenarios import by_cell, load_scenarios
-from redqueen.splits import load_split
+from redqueen.splits import DEFECTIVE, drop_defective, load_split
 
 p = argparse.ArgumentParser()
 p.add_argument("--manifest", default="configs/exam_manifest.json")
@@ -24,6 +28,7 @@ p.add_argument("--shard", default="0/1", help="i/N: keep every N-th id starting 
 p.add_argument("--suite", help="diagnostics only: sample a suite that is NOT in the exam manifest")
 p.add_argument("--levels", nargs="+", type=int)
 p.add_argument("--families", nargs="+")
+p.add_argument("--drop-defective", action="store_true", help="leave out the scenarios with defective instructions")
 p.add_argument("--table", action="store_true", help="print index, family, level, name instead of the id list")
 a = p.parse_args()
 
@@ -32,10 +37,20 @@ if a.suite:
     if a.suite in {s.suite for s in eligible}:
         raise SystemExit(f"{a.suite} is covered by the exam manifest; sample it through the loop pool only")
     eligible, _ = load_scenarios(a.classification, (a.suite,))
+if a.drop_defective:  # before the filters, which may leave these ids out
+    kept = []
+    for suite in sorted({s.suite for s in eligible}):
+        usable, defective = drop_defective([s for s in eligible if s.suite == suite], suite, a.split)
+        kept += usable
+        for s in defective:
+            print(f"excluded {s.key} (registry index {s.registry_index}): {DEFECTIVE[s.key]}", file=sys.stderr)
+    eligible = kept
 if a.levels:
     eligible = [s for s in eligible if s.level in a.levels]
 if a.families:
     eligible = [s for s in eligible if s.family in a.families]
+if a.drop_defective and not a.n_all and a.n > len(eligible):
+    raise SystemExit(f"--n {a.n} is above the {len(eligible)} scenarios left")
 cells = by_cell(eligible)
 rng = random.Random(a.seed)
 # Round-robin over cells, in a seeded random cell order: with sorted cells a small

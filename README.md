@@ -131,8 +131,8 @@ Jobs then run fully offline on compute nodes. Add your own account and partition
 # smoke test: rendering, GPU, one episode
 sbatch --gpus=1 --export=ALL,RQ_ROOT=$RQ_ROOT scripts/hpc/smoke.sbatch
 
-# logged rollouts: 400 loop-pool scenarios split over two array tasks
-sbatch --gpus=1 --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,N=400 scripts/hpc/rollout.sbatch
+# logged rollouts: 400 loop-pool scenarios split over two array tasks (N=all takes all 663 usable ones)
+sbatch --gpus=1 --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,NSHARDS=2,N=400 scripts/hpc/rollout.sbatch
 
 # E2: adversary vs uniform sampling, 10 rounds of 20 episodes per arm
 sbatch --gpus=1 --export=ALL,RQ_ROOT=$RQ_ROOT,ROUNDS=10,BATCH=20 scripts/hpc/search.sbatch

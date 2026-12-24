@@ -133,7 +133,7 @@ exit 0
 
 
 def run_sbatch(tmp_path: Path, script: str, fail_checks: str = "", **env: str) -> tuple[int, list[str]]:
-    """Run an .sbatch with bash in a scratch cwd where `python` and scripts/hpc/env.sh are stubs.
+    """Run an .sbatch with bash in a scratch cwd where `python`, `git` and scripts/hpc/env.sh are stubs.
 
     Returns the exit code and the logged `python` argv lines. SLURM itself is not involved: only the shell logic
     (set -e, `||`, ordering) is exercised, so a real LeRobot run is not covered here.
@@ -144,10 +144,13 @@ def run_sbatch(tmp_path: Path, script: str, fail_checks: str = "", **env: str) -
     stub = tmp_path / "bin" / "python"
     stub.write_text(STUB_PYTHON)
     stub.chmod(0o755)
+    git = tmp_path / "bin" / "git"  # rollout.sbatch records the commits it ran; the scratch cwd is no repository
+    git.write_text("#!/usr/bin/env bash\necho c0ffee1234\n")
+    git.chmod(0o755)
     log = tmp_path / "python.log"
     log.touch()
     full_env = {"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "STUB_LOG": str(log), "FAIL_CHECKS": fail_checks,
-                "RQ_OUT": str(tmp_path / "out"), "HOME": str(tmp_path), **env}
+                "RQ_OUT": str(tmp_path / "out"), "RQ_SRC": str(tmp_path / "src"), "HOME": str(tmp_path), **env}
     done = subprocess.run(["bash", str(HPC / script)], cwd=tmp_path, env=full_env, capture_output=True, text=True)
     return done.returncode, log.read_text().splitlines()
 

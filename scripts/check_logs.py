@@ -9,9 +9,10 @@ actually differ (a degenerate spread makes the disagreement score useless), VLM 
 one call per n_action_steps, and a simulator state per step. Exits non-zero on failure.
 Prints each episodes.jsonl's original_language setting and fails one that mixes reworded and original
 episodes; rows written before the field existed had it off.
-For an episodes.jsonl of search.py (rows with experiment E2) it prints eval_seed, and fails one unless every
-row has the same eval_seed and `--seed=<eval_seed>` in lerobot_args. A search log with neither field on any row
-was written before search.py recorded them and passes.
+For an episodes.jsonl of search.py (rows with experiment E2) or rollout.sbatch (experiment E1) it prints
+eval_seed, and fails one unless every row has the same eval_seed and `--seed=<eval_seed>` in lerobot_args. A search
+log with neither field on any row was written before search.py recorded them and passes. E1 logs are pooled across
+shards, so it also fails when the E1 files under the directory hold different seeds.
 """
 import argparse
 import json
@@ -80,19 +81,19 @@ def language_setting(rows: list[dict], label: str) -> tuple[str, list[str]]:
     return line, [f"{label}: mixes original_language on and off"] if mixed else []
 
 
-def eval_seed_setting(rows: list[dict], label: str) -> tuple[str, list[str]]:
-    """The eval_seed line for one search episodes.jsonl, and problems with what its rows record.
+def eval_seed_setting(rows: list[dict], label: str, kind: str) -> tuple[str, list[str]]:
+    """The eval_seed line for one search or E1 episodes.jsonl, and problems with what its rows record.
 
     Older searches recorded neither eval_seed nor lerobot_args and no field tells such a log from a new one
     that lost both on every row, so that passes; either field on any row makes eval_seed required on all.
     """
     values = [row.get("eval_seed") for row in rows]
     line = setting_line("eval_seed", values, label)
-    if all(row.get("eval_seed") is None and row.get("lerobot_args") is None for row in rows):
+    if kind == "search" and all(row.get("eval_seed") is None and row.get("lerobot_args") is None for row in rows):
         return line, []
     problems = []
     if None in values:
-        problems.append(f"{label}: {values.count(None)} of {len(rows)} search rows lack eval_seed")
+        problems.append(f"{label}: {values.count(None)} of {len(rows)} {kind} rows lack eval_seed")
     if len(set(values) - {None}) > 1:
         problems.append(f"{label}: more than one eval_seed in one log")
     wrong = 0
@@ -117,6 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     problems = []
     todo = []  # (row, the directory of the episodes.jsonl it came from)
     settings = []
+    e1_seeds = set()
     for log in logs:
         rows = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
         if not rows:
@@ -126,11 +128,15 @@ def main(argv: list[str] | None = None) -> int:
             line, mixed = language_setting(rows, name)
             settings.append(line)
             problems += mixed
-            if any(row.get("experiment") == "E2" for row in rows):
-                line, bad = eval_seed_setting(rows, name)
+            experiments = {row.get("experiment") for row in rows}
+            if experiments & {"E1", "E2"}:
+                line, bad = eval_seed_setting(rows, name, "E1" if "E1" in experiments else "search")
                 settings.append(line)
                 problems += bad
+        e1_seeds |= {row["eval_seed"] for row in rows if row.get("experiment") == "E1" and "eval_seed" in row}
         todo += [(row, log.parent) for row in rows]
+    if len(e1_seeds) > 1:
+        problems.append(f"eval_seed differs between the E1 logs: {', '.join(sorted(map(str, e1_seeds)))}")
     total = len(todo)
     if a.max_episodes is not None:
         todo = todo[: a.max_episodes]

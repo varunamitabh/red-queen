@@ -87,4 +87,4 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Why:** today the threshold is fitted and scored on the same episodes, so the false-alarm count is bounded by construction (P14). The family baseline is there because Language fails almost always, so a score could look good by recognising the family.
 - **Limits:** the conformal guarantee needs exchangeable episodes, which unseen tasks are not, so the false-alarm rate is measured, not guaranteed. A task with no successes gives no false-alarm estimate, and the table says so. A threshold at 10% needs at least 9 calibration successes.
 - **Affects:** the meaning of E1's alarm numbers (`!! BREAKS COMPARABILITY` when implemented). The AUROCs of the current untrained scores use no threshold and do not change.
-- **Implemented in:** not yet; part of the E1 rerun plan.
+- **Implemented in:** `rq-t4-e1-rerun` T4/4.2 (`deba101`), without lead time (PLAN T4, "Not in T4"); the family baseline and within-family AUROC follow in T4/4.3.

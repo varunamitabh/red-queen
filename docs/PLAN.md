@@ -214,7 +214,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Result impact: `!! BREAKS LOG FORMAT` (seed field on E1 rows; older rows stay readable).
   - Checkpoint: the suite passes; `bash -n`; §11.6 lint.
 
-- [ ] **4.2 The alarm is judged on episodes its threshold never saw (D-10).**
+- [x] **4.2 The alarm is judged on episodes its threshold never saw (D-10).**
   - One helper gives the base task of any LIBERO-10 variant from `task_name`, reusing `language.py`. It raises on a name it cannot convert. The logged `instruction` is not used, because Language rewords it.
   - Row 1, unseen task: for each base task, fit the threshold on the successes of the other nine and apply it to that task. Row 2, seen task: 10 seeded folds, balanced over tasks, so that both rows calibrate on about nine tenths of the successes.
   - Per score and for the timestep baseline: catch rate and false alarms with `n`, pooled, per task and per family, with Wilson intervals; the pooled rates also get an interval that resamples whole tasks. A task with no successes is shown as "no estimate". The first-alarm step is reported.

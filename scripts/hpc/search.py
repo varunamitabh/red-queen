@@ -2,6 +2,9 @@
 
   python scripts/hpc/search.py --rounds 10 --batch 20 --out DIR [--arms adversary uniform]
 
+--seed seeds the two samplers; --eval-seed is the --seed every `lerobot-eval` call gets. The scenarios with
+defective instruction text (redqueen.splits.DEFECTIVE) are in neither arm's pool.
+
 Both arms run the same policy over the same loop pool, with the same per-round budget, in
 one process. Rounds alternate between the arms rather than running one arm to completion,
 so a job that dies early still leaves the comparison balanced.
@@ -27,7 +30,7 @@ from pathlib import Path
 from redqueen.adversary import ThompsonAdversary, UniformSampler
 from redqueen.recorder import EpisodeRecorder
 from redqueen.search_checks import match_round_rows, refuse_existing_runs
-from redqueen.splits import load_split
+from redqueen.splits import DEFECTIVE, drop_defective, load_split
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--out", required=True, help="run directory; one subdirectory per arm")
@@ -35,7 +38,8 @@ ap.add_argument("--rounds", type=int, default=10)
 ap.add_argument("--batch", type=int, default=20, help="episodes per arm per round")
 ap.add_argument("--arms", nargs="+", default=["adversary", "uniform"],
                 choices=["adversary", "uniform"])
-ap.add_argument("--seed", type=int, default=0)
+ap.add_argument("--seed", type=int, default=0, help="seed of the two samplers")
+ap.add_argument("--eval-seed", type=int, default=1000, help="lerobot-eval --seed, the same in every call")
 ap.add_argument("--split", default="loop_pool", help="loop_pool or validation; tiers are refused")
 ap.add_argument("--suite", default="libero_10")
 ap.add_argument("--levels", nargs="+", type=int)
@@ -54,6 +58,9 @@ if not a.raw_language:
     print(f"clean-language: rewrote {rewrite_libero_tasks()} instructions", flush=True)
 
 pool = [s for s in load_split(a.split) if s.suite == a.suite]
+pool, defective = drop_defective(pool, a.suite, a.split)  # before the filters, which may leave these ids out
+for s in defective:
+    print(f"excluded {s.key} (registry index {s.registry_index}): {DEFECTIVE[s.key]}", flush=True)
 if a.levels:
     pool = [s for s in pool if s.level in a.levels]
 if a.families:
@@ -63,11 +70,12 @@ if len(pool) < a.rounds * a.batch:
         f"pool has {len(pool)} scenarios but the run needs {a.rounds * a.batch} per arm; "
         "samplers draw without replacement, so lower --rounds or --batch")
 print(f"pool: {len(pool)} scenarios, {len({s.cell for s in pool})} cells", flush=True)
+print(f"seeds: samplers {a.seed}, lerobot-eval {a.eval_seed}", flush=True)
 
 from redqueen.lerobot_hooks import install, set_recorder  # noqa: E402  (after the task rewrite)
 
 root = Path(a.out)
-meta = {"experiment": "E2", "split": a.split, "suite": a.suite, "seed": a.seed,
+meta = {"experiment": "E2", "split": a.split, "suite": a.suite, "seed": a.seed, "eval_seed": a.eval_seed,
         "k_samples": a.k_samples, "stable_steps": a.stable_steps,
         "clean_language": not a.raw_language, "original_language": False, "n_action_steps": a.nas,
         "rounds": a.rounds, "batch": a.batch, "pool_size": len(pool)}
@@ -83,9 +91,8 @@ install(next(iter(arms.values()))["rec"], k_samples=a.k_samples)
 lerobot_eval = eval_entry.load()
 
 
-def run(ids: list[int], out_dir: Path) -> None:
-    sys.argv = [
-        "lerobot-eval",
+def run(ids: list[int], out_dir: Path, rec: EpisodeRecorder) -> None:
+    args = [
         f"--policy.path={a.policy_path}",
         f"--policy.n_action_steps={a.nas}",
         "--env.type=libero_plus",
@@ -94,8 +101,10 @@ def run(ids: list[int], out_dir: Path) -> None:
         "--eval.n_episodes=1",
         "--eval.batch_size=1",
         "--eval.use_async_envs=false",
-        f"--output_dir={out_dir}",
+        f"--seed={a.eval_seed}",
     ]
+    rec.run_meta["lerobot_args"] = " ".join(args)  # on every row of this round, as run_eval.py logs it
+    sys.argv = ["lerobot-eval", *args, f"--output_dir={out_dir}"]
     lerobot_eval()
 
 
@@ -117,7 +126,7 @@ for r in range(a.rounds):
         arm["rec"].run_meta["round"] = r
         set_recorder(arm["rec"])
         t0 = time.time()
-        run([s.registry_index for s in batch], Path(a.out) / name / f"lerobot/round{r}")
+        run([s.registry_index for s in batch], Path(a.out) / name / f"lerobot/round{r}", arm["rec"])
         rows = collect(arm)
         # Mis-attributed outcomes would quietly corrupt the adversary's posterior.
         for row, scenario in zip(rows, match_round_rows(batch, rows, f"round {r} {name}"), strict=True):

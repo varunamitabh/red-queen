@@ -12,15 +12,9 @@ import random
 import sys
 
 from redqueen.scenarios import Scenario
-from redqueen.splits import load_split
+from redqueen.splits import DEFECTIVE, load_split
 
 SUITE, FAMILY, N_BASE_TASKS = "libero_10", "Language Instructions", 10
-# 1-based ids as in task_classification.json (registry index = id - 1). Both are upstream defects in LIBERO-plus's
-# instruction text (PLAN T2), so a failure on them says nothing about rewording.
-DEFECTIVE_IDS = {
-    1401: "the text is 'Here are 20 variations of the given instruction ...': the task is never stated",
-    1292: "the text has 54 words and probably exceeds SmolVLA's 48-token limit",
-}
 
 
 def draw(scenarios: list[Scenario], n: int, seed: int) -> list[int]:
@@ -29,7 +23,7 @@ def draw(scenarios: list[Scenario], n: int, seed: int) -> list[int]:
         raise ValueError(f"N={n} is not a positive multiple of {N_BASE_TASKS}")
     eligible: dict[str, list[Scenario]] = {}
     for s in sorted(scenarios):
-        if s.suite == SUITE and s.family == FAMILY and s.task_id not in DEFECTIVE_IDS:
+        if s.suite == SUITE and s.family == FAMILY and s.key not in DEFECTIVE:
             eligible.setdefault(s.name.partition("_language_")[0], []).append(s)
     if len(eligible) != N_BASE_TASKS:
         raise ValueError(f"expected {N_BASE_TASKS} base tasks, found {len(eligible)} base tasks")

@@ -14,6 +14,13 @@ from .scenarios import Scenario, load_scenarios
 OPEN_SPLITS = ("loop_pool", "validation")
 MANIFEST = "configs/exam_manifest.json"
 CLASSIFICATION = "configs/task_classification.json"
+# Upstream defects in LIBERO-plus's instruction text (PLAN T2), so a failure on them says nothing about the policy.
+# Keyed by Scenario.key, "suite/task id", because an id alone is ambiguous across suites; the id is 1-based as in the
+# classification file (registry index = id - 1). Both are loop-pool scenarios.
+DEFECTIVE = {
+    "libero_10/1401": "the text is 'Here are 20 variations of the given instruction ...': the task is never stated",
+    "libero_10/1292": "the text has 54 words and probably exceeds SmolVLA's 48-token limit",
+}
 
 
 def load_split(
@@ -32,6 +39,20 @@ def load_split(
             f"{len(missing)} manifest keys are not in {classification} "
             f"(first few: {sorted(missing)[:3]}): the manifest and the task registry disagree")
     return picked
+
+
+def drop_defective(pool: list[Scenario], suite: str, split: str) -> tuple[list[Scenario], list[Scenario]]:
+    """Splits `pool`, all of one suite's scenarios in `split`, into (kept, defective).
+
+    `pool` must not be filtered yet: a defective id of this suite missing from the loop pool raises, since the
+    name in DEFECTIVE would then exclude nothing. Splits are disjoint, so no other split holds these ids.
+    """
+    dropped = sorted(s for s in pool if s.key in DEFECTIVE)
+    if split == "loop_pool":
+        missing = {k for k in DEFECTIVE if k.startswith(suite + "/")} - {s.key for s in dropped}
+        if missing:
+            raise ValueError(f"defective ids not in the {suite} loop pool: {sorted(missing)}")
+    return [s for s in pool if s.key not in DEFECTIVE], dropped
 
 
 def by_registry_index(scenarios: list[Scenario]) -> dict[tuple[str, int], Scenario]:

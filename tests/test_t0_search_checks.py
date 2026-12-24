@@ -127,8 +127,10 @@ def test_only_the_arms_being_run_are_checked(tmp_path):
 # round, task ids read from the --env.task_ids argument, one episode per id, logged `task_index` equal to that id,
 # the last episode flushed by the next start() or by search.py's rec.finish().
 # FAKE_MODE misbehaves only on the FAKE_BAD_CALL-th call (0-based over rounds and arms).
+# If ARGV_LOG is set, each call appends the argv it was given. That lerobot-eval takes --seed comes from the T1 and T2
+# cluster runs, which passed it (LeRobot e581c1d, RESULTS 2026-12-23); the stand-in does nothing with it.
 RUNNER = '''
-import importlib.metadata, os, re, runpy, sys, types
+import importlib.metadata, json, os, re, runpy, sys, types
 import numpy as np
 from redqueen.splits import load_split
 
@@ -139,6 +141,9 @@ hooks.set_recorder = lambda rec: state.__setitem__("rec", rec)
 sys.modules["redqueen.lerobot_hooks"] = hooks
 
 def fake_eval():
+    if log := os.environ.get("ARGV_LOG"):
+        with open(log, "a") as f:
+            f.write(json.dumps(sys.argv) + "\\n")
     ids = [int(x) for x in re.search(r"task_ids=\\[(.*?)\\]", " ".join(sys.argv)).group(1).split(",")]
     mode, bad = os.environ["FAKE_MODE"], int(os.environ["FAKE_BAD_CALL"])
     emit = [("libero_10", i) for i in ids]
@@ -168,12 +173,12 @@ runpy.run_path("SEARCH_PATH", run_name="__main__")
 '''.replace("SEARCH_PATH", str(SEARCH))
 
 
-def run_search(tmp_path, out, mode="ok", bad_call=0, arms=("adversary", "uniform")):
+def run_search(tmp_path, out, mode="ok", bad_call=0, arms=("adversary", "uniform"), flags=(), env=()):
     runner = tmp_path / "runner.py"
     runner.write_text(RUNNER)
-    env = {**os.environ, "PYTHONPATH": str(ROOT), "FAKE_MODE": mode, "FAKE_BAD_CALL": str(bad_call)}
+    env = {**os.environ, "PYTHONPATH": str(ROOT), "FAKE_MODE": mode, "FAKE_BAD_CALL": str(bad_call), **dict(env)}
     cmd = [sys.executable, str(runner), "--out", str(out), "--rounds", "2", "--batch", "3", "--raw-language",
-           "--stable-steps", "1", "--arms", *arms]
+           "--stable-steps", "1", "--arms", *arms, *flags]  # a flag given twice takes its last value
     return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
 
 

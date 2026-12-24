@@ -2,6 +2,14 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-23: code change for T3, the E2 search leaves out two scenarios and fixes the rollout seed
+
+!! BREAKS COMPARABILITY: E2 valid-failure rates, cells hit and lift from `search.py` are not comparable with earlier E2 runs (the discarded run of 2026-12-02 and the pipeline check `check04`).
+
+!! BREAKS LOG FORMAT: E2 search rows in `episodes.jsonl` gain `eval_seed` and `lerobot_args`, and `meta.json` gains `eval_seed`. Older rows stay readable. `check_logs.py` now prints `eval_seed` for E2 logs and fails one whose rows lack it, mix two values or do not carry `--seed=<eval_seed>` in `lerobot_args`; logs with neither field, and the other jobs' logs, pass as before.
+
+Both arms' pool drops LIBERO-10 task ids 1401 and 1292 (registry indices 1400 and 1291), whose instruction text is defective upstream, which leaves 663 of the 665 loop-pool scenarios. Every `lerobot-eval` call now gets an explicit `--seed` (`EVAL_SEED`, default 1000); before, none was passed and LeRobot's default applied. `SEED` still seeds only the samplers. The manifest, the splits and the other scripts' pools are unchanged. No run has used this code yet.
+
 ## 2026-12-23: T2, rewording the instruction costs success on the Language scenarios (1/60 against 20/60)
 
 **Run.** `language_check.sbatch` with `N=60` on `rq-t2-language` (`9c4a02e`), LeRobot `e581c1d`, output in `outputs/language_check/n60_ss1_es1000`. Both arms ran the same 60 LIBERO-10 loop-pool Language Instructions ids, 6 per base task, drawn without the two defective ids 1401 and 1292 (sample seed 1, eval seed 1000, `n_action_steps` 10, K=4, hold of 10 steps, cleaned instructions). The only difference is the text: the `reworded` arm gets the variant's own instruction, the `original` arm (`--original-language`) its base task's. All 60 pairs were valid. The decision rule was fixed before the run (PLAN T2, step 2.3).

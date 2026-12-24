@@ -9,6 +9,9 @@ actually differ (a degenerate spread makes the disagreement score useless), VLM 
 one call per n_action_steps, and a simulator state per step. Exits non-zero on failure.
 Prints each episodes.jsonl's original_language setting and fails one that mixes reworded and original
 episodes; rows written before the field existed had it off.
+For an episodes.jsonl of search.py (rows with experiment E2) it prints eval_seed, and fails one unless every
+row has the same eval_seed and `--seed=<eval_seed>` in lerobot_args. A search log with neither field on any row
+was written before search.py recorded them and passes.
 """
 import argparse
 import json
@@ -63,13 +66,42 @@ def check_episode(row: dict, path: Path, label: str) -> list[str]:
     return problems
 
 
+def setting_line(name: str, values: list, label: str) -> str:
+    """How many rows of one episodes.jsonl hold each value of a setting."""
+    seen = Counter("not recorded" if v is None else str(v) for v in values)
+    return f"{name} in {label}: " + ", ".join(f"{v} {n}" for v, n in sorted(seen.items()))
+
+
 def language_setting(rows: list[dict], label: str) -> tuple[str, list[str]]:
     """The original_language line for one episodes.jsonl, and a problem if its rows mix two settings."""
     values = [row.get("original_language") for row in rows]
-    seen = Counter("not recorded" if v is None else str(v) for v in values)
-    line = f"original_language in {label}: " + ", ".join(f"{v} {n}" for v, n in sorted(seen.items()))
+    line = setting_line("original_language", values, label)
     mixed = len({bool(v) for v in values}) > 1
     return line, [f"{label}: mixes original_language on and off"] if mixed else []
+
+
+def eval_seed_setting(rows: list[dict], label: str) -> tuple[str, list[str]]:
+    """The eval_seed line for one search episodes.jsonl, and problems with what its rows record.
+
+    Older searches recorded neither eval_seed nor lerobot_args and no field tells such a log from a new one
+    that lost both on every row, so that passes; either field on any row makes eval_seed required on all.
+    """
+    values = [row.get("eval_seed") for row in rows]
+    line = setting_line("eval_seed", values, label)
+    if all(row.get("eval_seed") is None and row.get("lerobot_args") is None for row in rows):
+        return line, []
+    problems = []
+    if None in values:
+        problems.append(f"{label}: {values.count(None)} of {len(rows)} search rows lack eval_seed")
+    if len(set(values) - {None}) > 1:
+        problems.append(f"{label}: more than one eval_seed in one log")
+    wrong = 0
+    for row, seed in zip(rows, values, strict=True):
+        given = [t for t in str(row.get("lerobot_args")).split() if t.startswith("--seed=")]
+        wrong += seed is not None and given != [f"--seed={seed}"]
+    if wrong:
+        problems.append(f"{label}: {wrong} of {len(rows)} rows lack --seed=<eval_seed> in lerobot_args")
+    return line, problems
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -90,9 +122,14 @@ def main(argv: list[str] | None = None) -> int:
         if not rows:
             problems.append(f"{log.parent.relative_to(root)}: no episodes in {log.name}")
         else:
-            line, mixed = language_setting(rows, str(log.relative_to(root)))
+            name = str(log.relative_to(root))
+            line, mixed = language_setting(rows, name)
             settings.append(line)
             problems += mixed
+            if any(row.get("experiment") == "E2" for row in rows):
+                line, bad = eval_seed_setting(rows, name)
+                settings.append(line)
+                problems += bad
         todo += [(row, log.parent) for row in rows]
     total = len(todo)
     if a.max_episodes is not None:

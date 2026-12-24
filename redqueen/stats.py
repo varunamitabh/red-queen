@@ -17,6 +17,24 @@ def wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, flo
     return (max(0.0, centre - half), min(1.0, centre + half))
 
 
+def task_bootstrap_ci(hits: np.ndarray, n: np.ndarray, n_boot: int = 10000) -> tuple[float, float, int]:
+    """95% percentile interval for the rate sum(hits) / sum(n) that resamples whole tasks, with seed 0.
+
+    hits[i] of the n[i] episodes of task i; a task may have none (n[i] = 0). A draw holding no episode has no
+    rate: it is left out of the percentiles and counted. Returns (low, high, draws left out). low and high
+    are nan with fewer than two tasks that have episodes, where every defined draw would give much the same.
+    """
+    hits, n = np.asarray(hits, dtype=float), np.asarray(n, dtype=float)
+    draws = np.random.default_rng(0).integers(0, len(n), size=(n_boot, len(n)))
+    total = n[draws].sum(axis=1)
+    ok = total > 0
+    empty = int(n_boot - ok.sum())
+    if np.count_nonzero(n) < 2:
+        return (float("nan"), float("nan"), empty)
+    low, high = np.percentile(hits[draws].sum(axis=1)[ok] / total[ok], [2.5, 97.5])
+    return (float(low), float(high), empty)
+
+
 def paired_discordant(a: np.ndarray, b: np.ndarray) -> tuple[int, int]:
     """Counts of scenarios where only policy A succeeded and only policy B succeeded.
 

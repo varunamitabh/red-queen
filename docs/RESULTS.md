@@ -2,6 +2,12 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-24: code change for T4, E1's alarm is judged on episodes its threshold never saw (D-10)
+
+!! BREAKS COMPARABILITY: E1's alarm numbers from `analyze_monitor.py` (threshold, catch rate, false alarms, for every score and the timestep baseline) are not comparable with what it printed before. The threshold was fitted and scored on the same successful episodes, which bounded the false alarms by construction. No earlier E1 number is in use. The naive and time-matched AUROC do not change on a log that passes the new checks.
+
+Each episode is now judged by a threshold fitted without it: on the successes of the other nine base tasks (unseen task), and on the successes outside its fold in 10 seeded folds (seen task). The rates come by score, by base task and by family, with `n` and Wilson intervals, and the pooled rates with an interval that resamples whole tasks. The analysis now counts invalid rows with their reasons, and stops on a scenario that appears twice, on empty or wrongly shaped features or chunks (which would have scored 0 without a word) and on a row that does not match the registry. Checked on the laptop only, on hand-made logs; the first real log is PLAN T4, step 4.4.
+
 ## 2026-12-24: code change for T4, the rollout job's scenarios and seed are fixed and recorded
 
 !! BREAKS COMPARABILITY: success rates of `rollout.sbatch` runs from now on are not comparable with its earlier runs (the discarded first E1 batch and the 20-id runs of 2026-12-02 and 2026-12-22): the pool it draws from now leaves out two ids, so the same `N` and `SEED` draw different ids. The seed is also passed explicitly now; whether it differs from what those runs used is unknown (LeRobot's default was not checked).

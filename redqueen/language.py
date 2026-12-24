@@ -33,6 +33,16 @@ def base_instruction(task_name: str) -> str:
     return text
 
 
+def base_task(task_name: str) -> str:
+    """The base task of a LIBERO-10 variant, as its instruction, from the variant's name. Language variants
+    reword the logged instruction, so grouping by that would split a task.
+    """
+    text = clean_instruction(task_name) or base_instruction(task_name)
+    if not _PLAIN.fullmatch(text):
+        raise ValueError(f"cannot get a base task from task name {task_name!r}")
+    return text
+
+
 def rewrite_libero_tasks(original_language: bool = False) -> int:
     """Clean every instruction in LIBERO's in-memory task registry. Returns how many changed.
 

@@ -1,8 +1,10 @@
 """analyze_monitor.py reports every dropped episode and refuses a suite it has no step limit for.
 
 Runs are written by the real EpisodeRecorder, so rows and arrays are what the script meets in practice.
-`GOLDEN_TABLE` is the stdout of the base-commit script (3946326) on this exact fixture, captured before
-the script was changed; the complete-run test pins "prints the same table as before".
+`GOLDEN_TABLE` is the AUROC part of the stdout of the script at 3946326 on these arrays; the complete-run test
+pins that it is printed unchanged. The alarm that followed it was replaced by the held-out one of D-10
+(PLAN T4/4.2, tests/test_t4_alarm.py). Episodes carry real LIBERO-10 loop-pool scenarios, three of each of the
+ten base tasks, because the alarm matches every row to the registry.
 """
 import json
 import os
@@ -12,19 +14,29 @@ from pathlib import Path
 
 import numpy as np
 
+from redqueen.language import base_task
 from redqueen.recorder import EpisodeRecorder
+from redqueen.splits import load_split
 
 ROOT = Path(__file__).resolve().parent.parent
+POOL = [s for s in load_split("loop_pool", ROOT / "configs" / "exam_manifest.json",
+                              ROOT / "configs" / "task_classification.json") if s.suite == "libero_10"]
+BY_TASK = {}
+for _s in POOL:
+    BY_TASK.setdefault(base_task(_s.name), []).append(_s)
+SCEN = [BY_TASK[t][n] for n in range(3) for t in sorted(BY_TASK)]  # episode i: task i % 10
 SCRIPT = ROOT / "scripts" / "analyze_monitor.py"
 K, HORIZON, DIM, FEAT = 4, 10, 7, 6
 AT = ["2", "4"]
 
 
 def write_episode(rec, i, suite="libero_10"):
-    """Episode i: task i, 6+i%9 steps, a call every 2 steps; it succeeds when i % 3 == 0 (raw success on its last step)."""
+    """Episode i: scenario SCEN[i], 6+i%9 steps, a call every 2 steps; it succeeds when i % 3 == 0 (raw success
+    on its last step)."""
     rng = np.random.default_rng(100 + i)
     steps = 6 + i % 9
-    rec.start({"suite": suite, "task_index": i}, success_at_reset=False, state0=np.zeros(4))
+    rec.start({"suite": suite, "task_index": SCEN[i].registry_index, "task_name": SCEN[i].name},
+              success_at_reset=False, state0=np.zeros(4))
     for t in range(steps):
         if t % 2 == 0:
             rec.add_chunk(rng.normal(size=(K, HORIZON, DIM)) * (1 + i % 4), rng.normal(size=FEAT) + i)
@@ -39,6 +51,11 @@ def write_run(out_dir, n=30, suites=None, task0=0):
     return rec
 
 
+def npz(i, n=None):
+    """The file name of episode i, the n-th its recorder wrote."""
+    return f"libero_10_{SCEN[i].registry_index}_{i if n is None else n:05d}.npz"
+
+
 def run_script(path, *extra):
     env = {**os.environ, "PYTHONPATH": str(ROOT)}
     return subprocess.run([sys.executable, str(SCRIPT), str(path), "--at", *AT, *extra],
@@ -46,6 +63,7 @@ def run_script(path, *extra):
 
 
 GOLDEN_TABLE = """30 valid episodes: 20 failed, 10 succeeded
+invalid episodes, excluded: 0
 
 score              naive     t=2     t=4
 ----------------------------------------
@@ -55,52 +73,47 @@ feature_drift      0.500   0.525   0.525
 timestep           0.670   0.500   0.500
 
 episodes alive at each step: t=2: 30, t=4: 30
-
-Conformal alarm at alpha=0.1 (threshold from successful episodes only)
-  disagreement     threshold   16.7246  caught 0/20 failures (0%..16%)  false alarms 0/10
-  inconsistency    threshold   15.4682  caught 2/20 failures (3%..30%)  false alarms 0/10
-  feature_drift    threshold    1.7540  caught 0/20 failures (0%..16%)  false alarms 0/10
-  timestep         threshold    0.0231  caught 6/20 failures (15%..52%)  false alarms 0/10
 """
-GOLDEN_TAIL = "\nLead time needs an irrecoverable step from privileged state, which is not logged yet.\n"
 
 
 def test_complete_run_prints_the_same_table_as_before(tmp_path):
     write_run(tmp_path)
     r = run_script(tmp_path)
     assert r.returncode == 0, r.stderr
-    assert r.stdout == GOLDEN_TABLE + GOLDEN_TAIL
+    assert r.stdout.startswith(GOLDEN_TABLE + "\nHeld-out conformal alarm at alpha=0.1")
+    assert r.stdout.endswith("a first-alarm step is not a lead time.\n")
 
 
 def test_one_missing_file_exits_nonzero_and_names_it_and_prints_no_table(tmp_path):
     write_run(tmp_path)
-    (tmp_path / "episodes" / "libero_10_7_00007.npz").unlink()
+    (tmp_path / "episodes" / npz(7)).unlink()
     r = run_script(tmp_path)
     assert r.returncode != 0
-    assert r.stderr.splitlines()[0].startswith("1 of 30 valid episodes") and "libero_10_7_00007.npz" in r.stderr
+    assert r.stderr.splitlines()[0].startswith("1 of 30 valid episodes") and npz(7) in r.stderr
     assert "valid episodes" not in r.stdout  # no AUROC table over a changed sample
 
 
 def test_every_missing_file_is_named_and_counted(tmp_path):
     write_run(tmp_path)
-    for name in ("libero_10_2_00002.npz", "libero_10_9_00009.npz", "libero_10_11_00011.npz"):
+    for name in (npz(2), npz(9), npz(11)):
         (tmp_path / "episodes" / name).unlink()
     r = run_script(tmp_path)
     assert r.returncode != 0
     assert r.stderr.splitlines()[0].startswith("3 of 30 valid episodes")
-    assert all(n in r.stderr for n in ("_2_00002", "_9_00009", "_11_00011")) and "_5_00005" not in r.stderr
+    assert all(npz(i) in r.stderr for i in (2, 9, 11)) and npz(5) not in r.stderr
 
 
-def test_a_file_missing_from_one_arm_is_not_covered_by_the_same_name_in_another_arm(tmp_path):
-    # Both arms hold episodes/libero_10_3_00003.npz (recorders number from the arm's own first episode).
+def test_a_file_missing_beside_its_own_log_is_not_covered_by_a_copy_in_another_directory(tmp_path):
+    # Two arms or shards (two different scenarios, since one scenario twice stops the analysis on its own).
     write_run(tmp_path / "a", n=4)
-    write_run(tmp_path / "b", n=4)
-    (tmp_path / "b" / "episodes" / "libero_10_3_00003.npz").unlink()
-    assert (tmp_path / "a" / "episodes" / "libero_10_3_00003.npz").exists()
+    write_run(tmp_path / "b", n=4, task0=4)
+    name = npz(7, 3)
+    (tmp_path / "b" / "episodes" / name).rename(tmp_path / "a" / "episodes" / name)
     r = run_script(tmp_path)
     assert r.returncode != 0
-    assert str(Path("b/episodes/libero_10_3_00003.npz")) in r.stderr
-    assert str(Path("a/episodes/libero_10_3_00003.npz")) not in r.stderr
+    assert r.stderr.splitlines()[0].startswith("1 of 8 valid episodes")
+    assert str(Path("b/episodes") / name) in r.stderr
+    assert str(Path("a/episodes") / name) not in r.stderr
 
 
 def test_unknown_suite_raises_naming_the_suite(tmp_path):
@@ -126,7 +139,7 @@ def test_invalid_rows_are_still_excluded_without_needing_their_file(tmp_path):
     rows = [json.loads(ln) for ln in jl.read_text().splitlines()]
     rows[1]["valid"] = False
     jl.write_text("".join(json.dumps(r) + "\n" for r in rows))
-    (tmp_path / "episodes" / "libero_10_1_00001.npz").unlink()
+    (tmp_path / "episodes" / npz(1)).unlink()
     r = run_script(tmp_path)
     assert r.returncode == 0, r.stderr
     assert "29 valid episodes: 19 failed" in r.stdout

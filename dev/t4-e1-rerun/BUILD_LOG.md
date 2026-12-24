@@ -137,3 +137,84 @@ PASTE BACK: part 1's printed commit, both slurm outputs, everything parts 2 and 
 ```
 The full run (PLAN 4.4) is part 1 with `N=all,TAG=<its own name>`: 332 and 331 scenarios, and the same four
 "excluded" lines in each slurm output.
+
+## Step 4.2: the alarm is judged on episodes its threshold never saw (D-10)
+
+Base: 9225486. Import check: redqueen resolves to the worktree.
+
+### Micro-plan
+
+Files: `redqueen/language.py` (`base_task`), `redqueen/stats.py` (`task_bootstrap_ci`), `scripts/analyze_monitor.py`
+(held-out alarm, invalid counts, stops; in-sample alarm removed), `tests/test_t4_alarm.py` (new),
+`tests/test_t0_analyze_monitor.py` (fixture on real scenarios), IMPLEMENTATION, RESULTS, README.
+Callers: `analyze_monitor.py` has no job-script caller (README command only).
+
+Invariants and patterns: I3 (invalid counted with reasons), I4 (timestep baseline judged identically), I5/P7
+(family by (suite, registry index), cross-checked against the name), I8 (n and Wilson on every rate), P14 (no
+episode judged by its own threshold), P8 (empty features, K=1, chunks not 4-D, duplicates stop), P2 (no
+threshold under 9 calibration successes: not judged and counted, never "not caught"), P10 (scores unchanged).
+
+Edge cases: fewer than 9 calibration successes, none at all (one task), a task without successes or without
+failures, ties, one task only (no task interval), draws without the class, invalid row without features,
+episode without a policy call, shard order, another suite.
+
+Worked examples. Tasks A, B, C with 9 successes each of peak 4, 9, 25, alpha 0.1. Unseen: A and B are judged at
+the 18th smallest of 18 = 25, C at 9 (from A and B): C's 9 successes alarm (9/27); in-sample the threshold
+would be 25 (26th of 27) and none would. Seen: every fold leaves at most one success per task out, so every fold
+threshold is 25. Step indices are 0-based: a call that starts at step 4 and first exceeds the threshold alarms
+at step 4.
+
+Impact (§7): BREAKS COMPARABILITY for E1's alarm numbers. No log-format change.
+
+### Record
+
+Tests first (before any code change): `test_t4_alarm.py` 31 failed, 1 passed (shard order, which the old script
+already satisfied). Failures were missing tables, lines and stops (assertions), `ValueError: 'By family' is not
+in list` for the missing section, and ImportError for the two new library functions. One expectation of mine was
+then wrong and was fixed by hand: in the 9-success case task C has no successes, so it keeps all 9 and its
+failures are judged. The "empty draws are left out" assertion in `test_task_bootstrap_counts_draws_without_the_class`
+was added after the code, against the mutant below that survived without it.
+
+Verify: `pytest -q` 381 passed in about 48 s; ruff gate and py_compile clean. The AUROC table on the new T0
+fixture is identical from the base-commit script and the new one.
+
+Mutants (scratch copy, `test_t4_alarm.py` + `test_t0_analyze_monitor.py`), 18, all caught in the end: in-sample
+threshold; calibrate on failures too; `>=` instead of `>`; unjudged counted as not caught; random folds; folds
+balanced over outcome only; tasks taken from families; no duplicate stop; duplicates only among valid rows; no
+features check; no chunks check; no registry name check; base task not validated; language variants grouped
+apart; base task from clean_instruction only (caught as a collection error); episode bootstrap; invalid rows not
+counted; empty draws read as rate 0 (survived at first; assertion added, then caught).
+
+Decisions for later steps (4.3, 4.5, 4.6):
+- `analyze_monitor.py` now has `main()`; `load_run` returns valid episodes as {"row", "series"} sorted by
+  (suite, task_index); `held_out_alarm(series, failed, groups, alpha)` returns (threshold, calibration n,
+  first-alarm step or nan) per episode, with inf = not judged. 4.6 can use its first-alarm steps.
+- The held-out alarm runs only when every valid row is libero_10; other suites keep the AUROC tables and get a
+  line saying why there is no alarm.
+- Seeds are constants (folds 0, bootstrap 0), no new flag. The task interval does not refit thresholds per draw,
+  is 95%, and is zero-width when every task agrees (said in the header). 4.3's 98.3% headline interval is not
+  `task_bootstrap_ci`, which covers rates only.
+- Stops added beyond the step's list, all loud: non-finite chunks or features; a row whose task_name gives
+  another base task than the registry's name at its index. The second assumes the cluster's task_name converts
+  like the classification file's name (as T2's analysis did on real logs for Language names); if it does not,
+  the analysis stops rather than mislabelling.
+- `--at` and the AUROC tables are unchanged. The script still exits before the alarm when the pool has only
+  failures or only successes, as before (after printing the invalid count).
+
+No CLUSTER CHECK of its own: the first real log goes through this in PLAN 4.4.
+
+### Review fixes (step 4.2, second pass)
+
+- The shard-order test passed with `episodes.sort` deleted. It now also compares the fold of every scenario
+  between the two layouts (the script's own `load_run`, `tasks_and_families`, `seeded_folds`). With the sort deleted
+  the layouts differ for 1000 of 1000 fold seeds (0 of 1000 with it): the same permutation of a block read in
+  another order deals other folds, so the failure does not depend on the seed.
+- Header: the first alarm is "the first 0-based step at which the score is above the threshold" (the timestep
+  baseline alarms between policy calls).
+- Task and family lines show "not judged F failures, S successes" when there are any, in both rows.
+- `task_bootstrap_ci` lost its unused `seed` argument (seed 0 inside; output unchanged).
+- New test at the registry boundary 364 -> 365 (two base tasks) for the lookup index.
+- The header, not-judged and boundary assertions were seen failing on the unchanged code (3 failed, 31 passed; the
+  boundary one only for the missing counts, so its lookup value is shown by the mutants). Mutants (scratch copy),
+  5 run, 5 caught: no sort; lookup at task_index+1; at task_index-1; no not-judged field; its counts swapped.
+- Import check -> worktree; `pytest -q` 383 passed in 48 s; ruff gate and py_compile clean.

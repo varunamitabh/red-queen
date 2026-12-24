@@ -10,9 +10,9 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-24)
 
-- **Resume here:** T0, T1 and T2 are merged into `main` and pushed. **T3, the E2 rerun (PLAN T3), is approved and in progress** (user, 2026-12-23), in worktree `.worktrees/t3-e2-rerun`, branch `rq-t3-e2-rerun`. Step 3.1 is committed (`433aa0e`). Step 3.2 is committed (`830d260`). Branch pushed 2026-12-23 (user's OK). CLUSTER CHECK 3.3: the proving run `t3_prove` passed 2026-12-23 (job 56701426, 0:0; 8 of 8 episodes per arm, 0 invalid, 0 unmatched, pool 663, eval seed 1000, pipeline-check verdict as expected; `meta.json` and the commit hash not pasted). The full run `t3_full` passed 2026-12-24 (job 56706667, 0:0; 200 valid episodes per arm; RESULTS 2026-12-24). **Next: ask the user for the OK to merge `rq-t3-e2-rerun`; it has not been given.** Then follow ENGINEERING §11, item 7: merge `main` into the branch, have a builder resolve the RESULTS.md conflict (keep both entries, newest first), re-run the suite (322 tests expected), get a reviewer AUDIT, merge. `main` has gained only docs since the branch was cut (`607f8bd`), so the code to audit is what already passed review. **No new task is started** (user, 2026-12-24: continue in a new session).
-- **Pushed:** `main` (2026-12-24, user's request; docs only, the T3 code is not merged), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`) `rq-t2-language` (at `9c4a02e`) and `rq-t3-e2-rerun` (at `830d260`). The user's cluster clone is on `rq-t3-e2-rerun` (`830d260`).
-- Code base: `48e8ee4` on `main` (T2 merged 2026-12-23). 234 tests pass locally in about 23 s; the hook tests need torch (D-08).
+- **Resume here:** T0 to T3 are merged into `main`. **T4, the E1 rerun (PLAN T4), is proposed and waits for the user's yes.** Nothing is in progress and no worktree is open. Once approved: create `.worktrees/t4-e1-rerun` on `rq-t4-e1-rerun` from `main` and start step 4.1.
+- **Pushed:** `main` (at `070f218`, 2026-12-24, before the T3 merge; the merge and later commits are not pushed), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`) `rq-t2-language` (at `9c4a02e`) and `rq-t3-e2-rerun` (at `830d260`). The user's cluster clone is on `rq-t3-e2-rerun` (`830d260`).
+- Code base: `3e44cd2` on `main` (T3 merged 2026-12-24). 322 tests pass locally in about 45 to 60 s, at the edge of the one-minute limit (ENGINEERING §3.2); the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
 - **Cluster:** T1 (2026-12-23) found no effect of the hooks on 100 paired scenarios: 23/100 touched unhooked, 19/100 hooked, difference -4 points (-13 to +5). Stable success is 18/100. All E1 and E2 results before T1 are discarded; E2 has been rerun (T3), E1 still needs it.
 - **Cluster:** T2 (2026-12-23) found that rewording the instruction costs success on the Language scenarios: stable success 1/60 reworded, 20/60 with the original text (exact McNemar p = 3.8e-06; by base task, p = 0.031).
@@ -26,12 +26,11 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Done:** T2 — why the Language Instructions scenarios almost never succeed (PLAN T2), user, 2026-12-23. Branch `rq-t2-language`; worktree removed after the merge. Step 2.1 PASS 2026-12-23 (user, T1 log `t1_n100/hooked`): 30 rows, each a rewording of its own task, no suffix, none empty or equal to the original; 1401 shows the junk text as predicted. About half stay close to the original wording (for example 1317, 1160, 1295), and the 30 cover 8 of the 10 base tasks. Step 2.2 PASS and committed (`9c4a02e`), pushed 2026-12-23; step 2.3 PASS 2026-12-23 (`n60_ss1_es1000`): 1/60 reworded, 20/60 original. Gate T2 met. **Merged into `main` 2026-12-23** (user's OK; merge `f34cfb2`, nits `48e8ee4`, reviewer AUDIT PASS, 234 tests). Pushed with `main`.
 
-**Approved, in progress:** T3 — the E2 rerun (PLAN T3), steps 3.1 to 3.3, user, 2026-12-23. Full loop pool minus ids 1401 and 1292, 200 episodes per arm. All steps and CLUSTER CHECKs passed 2026-12-24; Gate T3 is met except for the user's decision on the merge. This settles U6 for E2 only.
+**Done:** T3 — the E2 rerun (PLAN T3), user, 2026-12-23. Full loop pool minus ids 1401 and 1292, 200 episodes per arm. All steps and CLUSTER CHECKs passed 2026-12-24; Gate T3 met. Settles U6 for E2 only. **Merged into `main` 2026-12-24** (user's OK; merge `3e44cd2`, reviewer AUDIT PASS, 322 tests); worktree removed. Not pushed with `main` yet.
 
 **Proposed, waiting for the user's yes:**
 
-1. **Merge T3** (see Resume here).
-2. **Plan the E1 rerun.** U2 is settled (user, 2026-12-24): the alarm design is D-10 in docs/DECISIONS.md, not yet implemented. The plan itself still needs the user's yes.
+1. **T4, the E1 rerun** (PLAN T4, steps 4.1 to 4.4). The yes also covers: leaving ids 1401 and 1292 out of E1 (U6 for E1), a run of all 663 scenarios (about 5.7 GPU-hours), and leaving lead time out until the irrecoverable-failure rule exists (D-10 asks for it).
 
 ## Open questions for the user
 

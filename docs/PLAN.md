@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.8 (2026-12-23). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.9 (2026-12-24). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -168,7 +168,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Tests: hand-made logs with known family counts and shares; invalid reasons counted; each branch of the rule, including its boundaries; existing numbers unchanged on a fixture.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [x] **3.3 CLUSTER CHECK: the E2 run (user).** First `ROUNDS=2 BATCH=4` to prove the job end to end (16 episodes, about 11 min), then `ROUNDS=10 BATCH=20 SEED=1` (400 episodes, about 3.7 h at 31 s per episode and 40 s per policy build). `SEED=1` because the discarded run used the default 0. The rule is fixed before the run; the first case that applies decides:
+- [C] **3.3 CLUSTER CHECK: the E2 run (user).** First `ROUNDS=2 BATCH=4` to prove the job end to end (16 episodes, about 11 min), then `ROUNDS=10 BATCH=20 SEED=1` (400 episodes, about 3.7 h at 31 s per episode and 40 s per policy build). `SEED=1` because the discarded run used the default 0. The rule is fixed before the run; the first case that applies decides:
   - **Fewer than 180 valid episodes in either arm:** a pipeline check, not a verdict. Explain the invalid episodes first.
   - **Uniform failure rate at least 95%:** saturated. No verdict; find out why it is so far above the 82% in T1.
   - **Lift interval entirely above 1:** the adversary finds failures faster than uniform sampling. Report the family shares in the same sentence. If its Language share is above uniform's, the claim is "it finds the Language weakness", with no claim about finer learning.
@@ -177,13 +177,81 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Limits: one search on one pool. The interval treats episodes as independent, although the adversary adapts and the arms share many scenarios (57% in the simulation). A crash or timeout skips the analysis; finished rounds stay on disk and can be analysed by hand.
   - **Result 2026-12-24** (`t3_full`, job 56706667): lift 1.13x (1.06 to 1.22), Language share 61.5% against 25.0%. Third case: it finds the Language weakness (RESULTS 2026-12-24).
 
-**Gate T3:** 3.1 and 3.2 have a reviewer PASS; 3.3 is judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge.
+**Gate T3:** 3.1 and 3.2 have a reviewer PASS; 3.3 is judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-24.** Merged 2026-12-24 (`3e44cd2`).
 
 **Not in T3.** Changing the adversary, the reward, the oracle, the validity gate or the exam; U1; removing the defective ids from other scripts; resuming a crashed search; an E2 on an easier suite, which is what a test of finer learning would need and which requires new splits.
 
+## T4: E1 rerun, do the policy's own outputs predict failure? (worktree `t4-e1-rerun`, branch `rq-t4-e1-rerun`, from `main`) — PROPOSED 2026-12-24
+
+**Why.** E1 has no usable result. Its first batch logged empty features (RESULTS 2026-12-01), and every episode logged before the hold fix was labelled a failure (RESULTS 2026-12-02). Both faults are fixed. The analysis also fits and scores the alarm on the same episodes; D-10 replaces that.
+
+**Design.** One rollout of every usable LIBERO-10 loop-pool scenario: 663, the pool minus the defective Language ids 1401 and 1292. Protocol as in T1 to T3: `n_action_steps` 10, K=4, hold of 10 steps, cleaned instructions, eval seed 1000. The three scores are disagreement, inconsistency and feature drift. None is trained, and none uses other episodes or labels.
+
+**The headline** is each score's AUROC *within* a perturbation family at matched elapsed time, averaged over families by their number of success-failure pairs. Knowing the clock or the family alone scores 0.5 on it, so a value above 0.5 cannot come from either. The alarm results (D-10) are reported beside it, without a pass mark.
+
+**Why all 663.** Simulated on 2026-12-24 (300 runs per row, one-off script, not committed). Family success rates were assumed from T1 and T2 (Language 2%, Light 26%, Layout 36%, Robot 17%), with normal scores and made-up variation between tasks, and without the time matching. "Detected" means the interval that resamples tasks lies above 0.5. Use it to compare designs, not to predict the result.
+
+| Design | Hours at 31 s per episode | Successes | Detected, true AUROC 0.59 | Detected, true AUROC 0.68 |
+| --- | --- | --- | --- | --- |
+| 400 episodes, 95% interval | 3.4 | about 86 | 46% | 94% |
+| **663 episodes, 95% interval** | 5.7 | about 150 | 66% | 97% |
+| 479, without Language, 95% interval | 4.1 | about 146 | 61% | 97% |
+| **663 episodes, 98.3% interval (the rule in 4.4)** | 5.7 | about 150 | 50% | 93% |
+
+- Three scores are judged, so the rule uses 98.3% intervals (0.05 / 3). With no signal, a score's interval lay above 0.5 in about 1% of runs.
+- Language is kept: it costs about 1.6 h, adds almost nothing to the headline, and is needed for the alarm's catch rate on the whole pool.
+- T1's rate of 18/100 would give about 120 successes, fewer than the simulation assumed.
+
+- [ ] **4.1 The rollout job runs a fixed, recorded, non-overlapping set of scenarios.**
+  - `sample_ids.py` gets an opt-in `--drop-defective`, using `splits.drop_defective`. It is off by default, so earlier draws (T1's included) stay reproducible. `rollout.sbatch` passes it and prints the dropped ids.
+  - `rollout.sbatch` passes an explicit `--seed`, set by `EVAL_SEED` (default 1000), and it is recorded in every row. Today none is passed.
+  - The shard count comes from `NSHARDS`, not from `SLURM_ARRAY_TASK_COUNT`. Today, resubmitting one shard with `--array=1` is expected to make it draw nearly the whole list again (inferred from SLURM's semantics).
+  - A shard refuses to start if its directory exists (I7), instead of writing a timestamped copy beside it that the analysis would pool. Each shard saves its ids, the commit and the settings.
+  - `check_logs.py` fails an E1 log whose rows lack the seed or mix seeds, or whose features are empty.
+  - Files: `scripts/sample_ids.py`, `scripts/hpc/rollout.sbatch`, `scripts/hpc/run_eval.py` (seed field), `scripts/check_logs.py`, tests, IMPLEMENTATION, RESULTS.
+  - Edge cases and patterns: 1-based against 0-based ids (P7); an id to drop that is missing from the pool raises (P8); `N` above the pool size; a shard index outside `NSHARDS`; overwriting (P12).
+  - Tests: the shards are disjoint and together hold exactly the 663 ids; a resubmitted shard draws the same ids; default `sample_ids.py` output is unchanged; the seed reaches `lerobot-eval` (stubs); an existing directory stops the job.
+  - Result impact: `!! BREAKS LOG FORMAT` (seed field on E1 rows; older rows stay readable).
+  - Checkpoint: the suite passes; `bash -n`; §11.6 lint.
+
+- [ ] **4.2 The alarm is judged on episodes its threshold never saw (D-10).**
+  - One helper gives the base task of any LIBERO-10 variant from `task_name`, reusing `language.py`. It raises on a name it cannot convert. The logged `instruction` is not used, because Language rewords it.
+  - Row 1, unseen task: for each base task, fit the threshold on the successes of the other nine and apply it to that task. Row 2, seen task: 10 seeded folds, balanced over tasks, so that both rows calibrate on about nine tenths of the successes.
+  - Per score and for the timestep baseline: catch rate and false alarms with `n`, pooled, per task and per family, with Wilson intervals; the pooled rates also get an interval that resamples whole tasks. A task with no successes is shown as "no estimate". The first-alarm step is reported.
+  - Invalid rows are counted with their reasons (I3). A scenario that appears twice, an episode with empty features, or chunks of the wrong shape stops the analysis.
+  - The in-sample alarm is removed.
+  - Files: `scripts/analyze_monitor.py`, `redqueen/language.py`, `redqueen/stats.py` (task bootstrap), tests, IMPLEMENTATION, RESULTS.
+  - Edge cases and patterns: in-sample evaluation (P14); fewer than 9 calibration successes (no threshold); a fold with no failures; scores tied with the threshold; silent skips (P8).
+  - Tests: a hand-made log where the in-sample and held-out alarms differ, with expected counts by hand; changing a held-out task's scores never moves its own threshold; the helper gives exactly 10 tasks over the loop pool; duplicates and empty features stop it.
+  - Result impact: `!! BREAKS COMPARABILITY` for E1's alarm numbers. No earlier E1 number is in use.
+  - Checkpoint: the suite passes; §11.6 lint.
+
+- [ ] **4.3 The analysis reports the headline, the baselines and the verdict.**
+  - Per score: the headline with its 98.3% task-bootstrap interval, and the AUROC within each family with its `n`. Naive and time-matched AUROC stay, and AUPRC is added beside the failure rate, which is what a random score gets.
+  - **Matched time:** the latest of steps 50, 100, 150, 200 and 300 at which at least 90% of the valid successes are still running. It depends only on episode lengths, never on scores. The other steps are printed as secondary.
+  - Baselines: timestep; perturbation family (each family's failure rate in this same log, which flatters the baseline); action norm (DESIGN E1). The verdict covers only the three scores.
+  - Diagnostic: the AUROC within family *and* base task. If the headline is positive and this is not, the score may be recognising hard tasks rather than failing episodes, and the verdict line says so.
+  - Files: `scripts/analyze_monitor.py`, `redqueen/stats.py`, `redqueen/scores.py` (action norm), tests, IMPLEMENTATION.
+  - Edge cases and patterns: a family or stratum with one outcome only (no pairs, weight 0, shown as undefined); a bootstrap draw with no pairs, counted; clock leak (P5); saturation (P2); scores never read state or the predicate (P10).
+  - Tests: a score that only knows the family gets a high pooled AUROC and exactly 0.5 on the headline; a score that only knows the task passes the headline and is caught by the diagnostic; a hand-computed stratified AUROC; the matched-time rule at its 90% boundary; every branch of the verdict and its boundaries.
+  - Checkpoint: the suite passes; §11.6 lint.
+
+- [ ] **4.4 CLUSTER CHECK: the E1 run (user).** First 2 shards with `N=16` in total (about 5 min per shard plus loading) to prove the job and the analysis end to end, under its own tag. Then all 663 in 2 shards, about 2.9 h each plus loading. The rule is fixed before the run; the first case that applies decides:
+  - **Fewer than 597 valid episodes (90%):** a pipeline check, not a verdict. Explain the missing or invalid episodes first.
+  - **Fewer than 60 successes, or successes in fewer than 6 base tasks:** too few to judge. Report the counts and the alarm table, and claim nothing.
+  - **Otherwise, per score,** by the 98.3% interval of the headline:
+    - entirely above 0.5: the score predicts failure beyond elapsed time and perturbation family. Quote the family-and-task diagnostic in the same sentence.
+    - entirely below 0.5: unexpected. Report it as reversed, claim nothing, and investigate. The sign is not flipped after the fact.
+    - otherwise: inconclusive. Report the AUROC and its interval, and claim nothing.
+  - Limits: one rollout per scenario, and outcomes vary between runs (T1), which pulls every AUROC towards 0.5. With only 10 tasks the interval is approximate. Two base tasks share a scene, so holding one out is not a fully unseen scene. A simulator crash ends its shard; the finished episodes stay on disk.
+
+**Gate T4:** 4.1 to 4.3 have a reviewer PASS; 4.4 is judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge.
+
+**Not in T4.** Lead time: D-10 asks for it from the held-out alarm, but it needs the irrecoverable-failure rule (DESIGN phase step 4), which does not exist. T4 reports the first-alarm step only. The simulator state is logged every step, so the rule can probably be applied to this run later without new rollouts (unverified: object positions must first be mapped to columns of the state). Also not in T4: the trained feature probe (phase step 5), which needs this run's data; repeated rollouts per scenario; U1; any change to the hooks, the oracle, the validity gate, the splits or the exam.
+
 ## Next tasks (to be planned after T0 and the open questions)
 
-Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). `analyze_search.py`'s docstring wrongly says `raw hits` was called "touched" in RESULTS 2026-12-02; two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit). `docs/IMPLEMENTATION.md` ("Tests") and a comment in `tests/test_t1_hook_check.py` still call "unhooked success means the predicate fired" unverified; T1/1.3 run A closed it (T1 merge audit). Cleaning leaves a stray "moved" at the end of 187 LIBERO-Goal Objects Layout instructions (for example id 1913), and the test regex misses it; no LIBERO-10 name is affected (T2 research).
+Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). Two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit). `docs/IMPLEMENTATION.md` ("Tests") and a comment in `tests/test_t1_hook_check.py` still call "unhooked success means the predicate fired" unverified; T1/1.3 run A closed it (T1 merge audit). Cleaning leaves a stray "moved" at the end of 187 LIBERO-Goal Objects Layout instructions (for example id 1913), and the test regex misses it; no LIBERO-10 name is affected (T2 research).
 
 From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecoverable-failure rule for lead time; step 5's feature probe with a task-level split; step 6's failure map and phase taxonomy; step 7's first release with E0.
 
@@ -197,3 +265,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-23 v0.6: T2 done and merged.
 - 2026-12-23 v0.7: T3 proposed.
 - 2026-12-23 v0.8: T3 approved.
+- 2026-12-24 v0.9: T3 done and merged; T4 (the E1 rerun) proposed.

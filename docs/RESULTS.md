@@ -2,6 +2,38 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-24: T3, the E2 rerun: the adversary finds failures faster than uniform sampling, by finding the Language weakness (lift 1.13x)
+
+**Run.** `search.sbatch` with `ROUNDS=10 BATCH=20 SEED=1 TAG=t3_full` on `rq-t3-e2-rerun` (`830d260`, read from the cluster clone after the run), job 56706667, COMPLETED 0:0 in 10,676 s, output in `outputs/search/t3_full`. One search on the LIBERO-10 loop pool without the two defective Language ids (663 scenarios, 14 cells), 200 episodes per arm. Sampler seed 1, eval seed 1000 on all 400 rows, `n_action_steps` 10, K=4, hold of 10 steps, cleaned instructions. No episode was invalid or unmatched, and neither defective id ran. The decision rule was fixed before the run (PLAN T3, step 3.3).
+
+**What came out.**
+
+| Arm | Valid failures | 95% interval | Cells tried | Cells with a failure |
+| --- | --- | --- | --- | --- |
+| Adversary | 187/200 (93.5%) | 89.2% to 96.2% | 14 | 11 |
+| Uniform | 165/200 (82.5%) | 76.6% to 87.1% | 14 | 14 |
+
+Lift 1.13x (95% 1.06 to 1.22). The ceiling, with uniform failing this often, is 1.21x.
+
+| Family | Budget, adversary | Budget, uniform | Failures, adversary | Failures, uniform |
+| --- | --- | --- | --- | --- |
+| Language Instructions | 61.5% | 25.0% | 123/123 (97.0% to 100%) | 50/50 (92.9% to 100%) |
+| Robot Initial States | 27.0% | 34.0% | 49/54 (80.1% to 96.0%) | 56/68 (71.6% to 89.6%) |
+| Objects Layout | 9.5% | 22.0% | 14/19 (51.2% to 88.2%) | 35/44 (65.5% to 88.8%) |
+| Light Conditions | 2.0% | 19.0% | 1/4 (4.6% to 69.9%) | 24/38 (47.3% to 76.6%) |
+
+**Verdict by the rule: the adversary finds failures faster than uniform sampling, spending 61.5% of its budget on Language against 25.0% for uniform, so the claim is that it finds the Language weakness.** No finer learning is claimed.
+
+**What it does not show.**
+
+- Outside Language the adversary failed 64/77 (83.1%, 73.2% to 89.9%) and uniform 115/150 (76.7%, 69.3% to 82.7%). The intervals overlap, and this is a diagnostic, not a fair test: the adversary's share there depends on its own outcomes.
+- The adversary found failures in fewer cells than uniform (11 against 14). It finds more failures, not more kinds of failure.
+- One search on one pool with one sampler seed, so how much the lift varies between searches is not measured.
+
+**The episodes are not independent.** The lift interval treats them as if they were, but the adversary adapts, and 109 scenarios ran in both arms. In 11 of those the step count, outcome and printed disagreement (min, median, max) are identical, so they are probably exact repeats. The other 98 are reruns of the same scenario; 7 of the 109 ended differently in the two arms (one-off count from the job log, no committed script).
+
+**Proving run.** `t3_prove` (`ROUNDS=2 BATCH=4`, job 56701426, 2026-12-23): adversary 7/8, uniform 8/8. A pipeline check, not pooled with the run above.
+
 ## 2026-12-23: T2, rewording the instruction costs success on the Language scenarios (1/60 against 20/60)
 
 **Run.** `language_check.sbatch` with `N=60` on `rq-t2-language` (`9c4a02e`), LeRobot `e581c1d`, output in `outputs/language_check/n60_ss1_es1000`. Both arms ran the same 60 LIBERO-10 loop-pool Language Instructions ids, 6 per base task, drawn without the two defective ids 1401 and 1292 (sample seed 1, eval seed 1000, `n_action_steps` 10, K=4, hold of 10 steps, cleaned instructions). The only difference is the text: the `reworded` arm gets the variant's own instruction, the `original` arm (`--original-language`) its base task's. All 60 pairs were valid. The decision rule was fixed before the run (PLAN T2, step 2.3).

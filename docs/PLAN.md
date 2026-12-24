@@ -168,13 +168,14 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Tests: hand-made logs with known family counts and shares; invalid reasons counted; each branch of the rule, including its boundaries; existing numbers unchanged on a fixture.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **3.3 CLUSTER CHECK: the E2 run (user).** First `ROUNDS=2 BATCH=4` to prove the job end to end (16 episodes, about 11 min), then `ROUNDS=10 BATCH=20 SEED=1` (400 episodes, about 3.7 h at 31 s per episode and 40 s per policy build). `SEED=1` because the discarded run used the default 0. The rule is fixed before the run; the first case that applies decides:
+- [x] **3.3 CLUSTER CHECK: the E2 run (user).** First `ROUNDS=2 BATCH=4` to prove the job end to end (16 episodes, about 11 min), then `ROUNDS=10 BATCH=20 SEED=1` (400 episodes, about 3.7 h at 31 s per episode and 40 s per policy build). `SEED=1` because the discarded run used the default 0. The rule is fixed before the run; the first case that applies decides:
   - **Fewer than 180 valid episodes in either arm:** a pipeline check, not a verdict. Explain the invalid episodes first.
   - **Uniform failure rate at least 95%:** saturated. No verdict; find out why it is so far above the 82% in T1.
   - **Lift interval entirely above 1:** the adversary finds failures faster than uniform sampling. Report the family shares in the same sentence. If its Language share is above uniform's, the claim is "it finds the Language weakness", with no claim about finer learning.
   - **Lift interval entirely below 1:** unexpected. Stop and investigate.
   - **Otherwise:** inconclusive. Report the lift and its interval, and claim nothing. By the simulation this happens about 1 time in 5 even if the effect is real. Do not rerun with new seeds until one passes.
   - Limits: one search on one pool. The interval treats episodes as independent, although the adversary adapts and the arms share many scenarios (57% in the simulation). A crash or timeout skips the analysis; finished rounds stay on disk and can be analysed by hand.
+  - **Result 2026-12-24** (`t3_full`, job 56706667): lift 1.13x (1.06 to 1.22), Language share 61.5% against 25.0%. Third case: it finds the Language weakness (RESULTS 2026-12-24).
 
 **Gate T3:** 3.1 and 3.2 have a reviewer PASS; 3.3 is judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge.
 

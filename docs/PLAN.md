@@ -236,7 +236,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Tests: a score that only knows the family gets a high pooled AUROC and exactly 0.5 on the headline; a score that only knows the task passes the headline and is caught by the diagnostic; a hand-computed stratified AUROC; the matched-time rule at its 90% boundary; every branch of the verdict and its boundaries.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **4.5 The log records the time the policy takes to act** (added 2026-12-24 at the user's request; built before 4.4).
+- [x] **4.5 The log records the time the policy takes to act** (added 2026-12-24 at the user's request; built before 4.4).
   - The simulator stands still while the policy computes, so step counts leave that time out. Each episode logs, per step, the wall time between the previous environment step (or reset) returning and this step being called: `think_s`, shape (T,). It covers everything between two steps: policy, logging and LeRobot's loop. The row also records the control frequency read from the environment and the GPU name.
   - The clock reads add no call to the simulator or the predicate (I2, P3). `check_logs.py` fails an E1 log without a finite, non-negative `think_s` for every step, and accepts older logs.
   - The proving run also runs its 16 ids once with K=1, to separate the policy's own time from the cost of the monitor's extra samples. `check_logs.py` crashes on K=1 today; that is fixed here. A K=1 log is never used for the monitor.
@@ -246,11 +246,11 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Result impact: `!! BREAKS LOG FORMAT`. Tier C, in the 4.4 proving run: `think_s` is plausible (calibration suggests about 0.26 s per policy call at K=1), and the frequency is the real one.
   - Checkpoint: the suite passes; `bash -n` if a job script changes; §11.6 lint.
 
-- [ ] **4.6 The analysis reports failure type, warning time before overdue, and real elapsed time** (added 2026-12-24 at the user's request; built after 4.3 and before 4.4).
+- [ ] **4.6 The analysis reports failure type, warning time before overdue, and real elapsed time** (added 2026-12-24 at the user's request; built before 4.4, and before 4.3 while U7 is open: it needs only 4.2 and 4.5).
   - All of it is descriptive. None of it enters the verdict or any monitor score, and none of it is called lead time.
   - **Stalled:** a failure with at least 50 steps in a row where the commanded arm translation (norm of the first three action values) is at most 0.1. In T1 and T3 no success was that still for 50 steps even in total. Other failures are "active". It measures what the policy asked for, not whether the arm moved. The share of still steps is also reported for successes and failures.
   - **Overdue:** one cut-off for every task, step 350, fixed from T1 and T3, where 62 of 66 successes had come by then (some are reruns of one scenario, and most T3 successes are not from a uniform draw). Reported: how many successes in this run come later, and, for each held-out alarm of 4.2, the share of failures warned before step 350 and the median steps left.
-  - **Real elapsed time:** steps divided by the control frequency, plus the summed `think_s`. Reported: time to success, the share spent thinking, and success within a deadline (20, 30, 40 and 60 s) with Wilson intervals, by GPU. The K=1 run gives the same split without the monitor's samples.
+  - **Real elapsed time:** steps divided by the control frequency, plus `think_s` summed over the policy-call steps only (`chunk_step`). `think_s` on the other steps is LeRobot's loop, logging and possibly video rendering, not the policy, so it is reported separately as harness overhead and never called thinking. Reported: time to success, the share spent on policy calls, and success within a deadline (20, 30, 40 and 60 s) with Wilson intervals, by GPU. The K=1 run gives the same split without the monitor's samples.
   - Files: one analysis script (builder's choice between `analyze_monitor.py` and a new one, with the reason), tests, IMPLEMENTATION, README.
   - Edge cases and patterns: a still stretch of exactly 49 and 50 steps; an alarm at or after step 350; no alarm; no successes; logs without `think_s` are refused for the time table (P8); a mix of GPUs.
   - Tests: hand-made episodes with known still stretches, alarm steps and times.

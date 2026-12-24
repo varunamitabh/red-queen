@@ -10,8 +10,8 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-23)
 
-- **Resume here:** T0, T1 and T2 are merged into `main` and pushed. **T3, the E2 rerun (PLAN T3), is approved and in progress** (user, 2026-12-23), in worktree `.worktrees/t3-e2-rerun`, branch `rq-t3-e2-rerun`. Step 3.1 is committed (`433aa0e`). Step 3.2 is committed (`830d260`). Next: push the branch (needs the user's OK), then the user's CLUSTER CHECK 3.3: `t3_prove`, then `t3_full` (block in the worktree's `dev/t3-e2-rerun/BUILD_LOG.md`).
-- **Pushed:** `main` (2026-12-23, user's request), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`) and `rq-t2-language` (at `9c4a02e`). The user's cluster clone is on `rq-t2-language`; it should move to `main` before the next job.
+- **Resume here:** T0, T1 and T2 are merged into `main` and pushed. **T3, the E2 rerun (PLAN T3), is approved and in progress** (user, 2026-12-23), in worktree `.worktrees/t3-e2-rerun`, branch `rq-t3-e2-rerun`. Step 3.1 is committed (`433aa0e`). Step 3.2 is committed (`830d260`). Branch pushed 2026-12-23 (user's OK). Awaiting the user's CLUSTER CHECK 3.3: `t3_prove`, then `t3_full` (block in the worktree's `dev/t3-e2-rerun/BUILD_LOG.md`).
+- **Pushed:** `main` (2026-12-23, user's request), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`) `rq-t2-language` (at `9c4a02e`) and `rq-t3-e2-rerun` (at `830d260`). The user's cluster clone was last on `rq-t2-language`; it needs `rq-t3-e2-rerun` for T3/3.3.
 - Code base: `48e8ee4` on `main` (T2 merged 2026-12-23). 234 tests pass locally in about 23 s; the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
 - **Cluster:** T1 (2026-12-23) found no effect of the hooks on 100 paired scenarios: 23/100 touched unhooked, 19/100 hooked, difference -4 points (-13 to +5). Stable success is 18/100. All earlier E1 and E2 results are discarded; both need reruns.

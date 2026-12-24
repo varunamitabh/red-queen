@@ -478,6 +478,19 @@ def test_arms_that_are_not_the_intended_comparison_stop_it(tmp_path, edit, named
     assert "stable success" not in out  # nothing is compared
 
 
+def test_a_later_reworded_row_under_another_protocol_stops_it(tmp_path):
+    # the first reworded row is the reference, so corrupting it alone never checks the other reworded rows
+    ids = [s.registry_index for s in sorted(POOL)][:3]
+
+    def edit(arm, index, meta, scenario):
+        if arm == "reworded" and index == ids[2]:
+            meta["lerobot_args"] = "--seed=7"
+
+    out, error = call(COMPARE, make_run(tmp_path, [(i, "none", "held") for i in ids], edit=edit))
+    assert "protocol" in error and error.endswith(f": libero_10 {ids[2]}")
+    assert "stable success" not in out
+
+
 def test_equal_instructions_stop_it_even_for_an_invalid_pair(tmp_path):
     out, error = call(COMPARE, make_run(tmp_path, [(FIRST.registry_index, "solved", "held")],
                                         edit=corrupt("reworded", instruction=FIRST_BASE)))

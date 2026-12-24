@@ -292,3 +292,13 @@ task differ more among themselves than a small rewording moves the features (`sa
 cannot tell apart from a delivery failure.
 
 PASTE BACK: the whole slurm-rq-langcheck-<job>.out of each run, and the whole output of command 3 after each.
+
+## Merge support: main (3b74d55) into rq-t2-language (9c4a02e), 2026-12-23
+
+- `docs/RESULTS.md`: conflict resolved, both entries kept (run result first, then the code change). In the code-change entry
+  only "(no run yet)" was dropped and the last sentence now points to the entry above.
+- `docs/IMPLEMENTATION.md`: test count 231 -> 234.
+- `tests/test_t2_language.py`: added `test_a_later_reworded_row_under_another_protocol_stops_it`. Mutant (check_arms never
+  checks reworded rows against the reference), in a scratch copy: the new test fails, the 11 older protocol cases pass.
+- Import check: inside the worktree. `pytest -q`: 234 passed. ruff gate, py_compile, `bash -n`: clean. No conflict markers.
+- Nothing staged or committed; `docs/RESULTS.md` still shows `UU` until the orchestrator adds it.

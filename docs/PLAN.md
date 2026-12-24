@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.9 (2026-12-24). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.10 (2026-12-24). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -181,7 +181,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **Not in T3.** Changing the adversary, the reward, the oracle, the validity gate or the exam; U1; removing the defective ids from other scripts; resuming a crashed search; an E2 on an easier suite, which is what a test of finer learning would need and which requires new splits.
 
-## T4: E1 rerun, do the policy's own outputs predict failure? (worktree `t4-e1-rerun`, branch `rq-t4-e1-rerun`, from `main`) — PROPOSED 2026-12-24
+## T4: E1 rerun, do the policy's own outputs predict failure? (worktree `t4-e1-rerun`, branch `rq-t4-e1-rerun`, from `main`) — APPROVED 2026-12-24
 
 **Why.** E1 has no usable result. Its first batch logged empty features (RESULTS 2026-12-01), and every episode logged before the hold fix was labelled a failure (RESULTS 2026-12-02). Both faults are fixed. The analysis also fits and scores the alarm on the same episodes; D-10 replaces that.
 
@@ -266,3 +266,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-23 v0.7: T3 proposed.
 - 2026-12-23 v0.8: T3 approved.
 - 2026-12-24 v0.9: T3 done and merged; T4 (the E1 rerun) proposed.
+- 2026-12-24 v0.10: T4 approved.

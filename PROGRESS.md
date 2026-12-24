@@ -10,8 +10,8 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-24)
 
-- **Resume here:** T0 to T3 are merged into `main`. **T4, the E1 rerun (PLAN T4), is proposed and waits for the user's yes.** Nothing is in progress and no worktree is open. Once approved: create `.worktrees/t4-e1-rerun` on `rq-t4-e1-rerun` from `main` and start step 4.1.
-- **Pushed:** `main` (at `070f218`, 2026-12-24, before the T3 merge; the merge and later commits are not pushed), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`) `rq-t2-language` (at `9c4a02e`) and `rq-t3-e2-rerun` (at `830d260`). The user's cluster clone is on `rq-t3-e2-rerun` (`830d260`).
+- **Resume here:** T0 to T3 are merged into `main`. **T4, the E1 rerun (PLAN T4), is approved and in progress** (user, 2026-12-24), in worktree `.worktrees/t4-e1-rerun`, branch `rq-t4-e1-rerun`. Step 4.1 is being built. The user is still considering how to define lead time (a cut-off from success times, and telling inactivity from active failure); that is not part of the approved steps.
+- **Pushed:** `main` (2026-12-24, user's request, with the T3 merge), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`) `rq-t2-language` (at `9c4a02e`) and `rq-t3-e2-rerun` (at `830d260`). The user's cluster clone is on `rq-t3-e2-rerun` (`830d260`).
 - Code base: `3e44cd2` on `main` (T3 merged 2026-12-24). 322 tests pass locally in about 45 to 60 s, at the edge of the one-minute limit (ENGINEERING §3.2); the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
 - **Cluster:** T1 (2026-12-23) found no effect of the hooks on 100 paired scenarios: 23/100 touched unhooked, 19/100 hooked, difference -4 points (-13 to +5). Stable success is 18/100. All E1 and E2 results before T1 are discarded; E2 has been rerun (T3), E1 still needs it.
@@ -26,11 +26,11 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Done:** T2 — why the Language Instructions scenarios almost never succeed (PLAN T2), user, 2026-12-23. Branch `rq-t2-language`; worktree removed after the merge. Step 2.1 PASS 2026-12-23 (user, T1 log `t1_n100/hooked`): 30 rows, each a rewording of its own task, no suffix, none empty or equal to the original; 1401 shows the junk text as predicted. About half stay close to the original wording (for example 1317, 1160, 1295), and the 30 cover 8 of the 10 base tasks. Step 2.2 PASS and committed (`9c4a02e`), pushed 2026-12-23; step 2.3 PASS 2026-12-23 (`n60_ss1_es1000`): 1/60 reworded, 20/60 original. Gate T2 met. **Merged into `main` 2026-12-23** (user's OK; merge `f34cfb2`, nits `48e8ee4`, reviewer AUDIT PASS, 234 tests). Pushed with `main`.
 
-**Done:** T3 — the E2 rerun (PLAN T3), user, 2026-12-23. Full loop pool minus ids 1401 and 1292, 200 episodes per arm. All steps and CLUSTER CHECKs passed 2026-12-24; Gate T3 met. Settles U6 for E2 only. **Merged into `main` 2026-12-24** (user's OK; merge `3e44cd2`, reviewer AUDIT PASS, 322 tests); worktree removed. Not pushed with `main` yet.
+**Done:** T3 — the E2 rerun (PLAN T3), user, 2026-12-23. Full loop pool minus ids 1401 and 1292, 200 episodes per arm. All steps and CLUSTER CHECKs passed 2026-12-24; Gate T3 met. Settles U6 for E2 only. **Merged into `main` 2026-12-24** (user's OK; merge `3e44cd2`, reviewer AUDIT PASS, 322 tests); worktree removed. Pushed with `main` 2026-12-24.
 
-**Proposed, waiting for the user's yes:**
+**Approved, in progress:** T4 — the E1 rerun (PLAN T4), steps 4.1 to 4.4, user, 2026-12-24. Ids 1401 and 1292 are left out (settles U6 for E1), and all 663 scenarios are run (about 5.7 GPU-hours).
 
-1. **T4, the E1 rerun** (PLAN T4, steps 4.1 to 4.4). The yes also covers: leaving ids 1401 and 1292 out of E1 (U6 for E1), a run of all 663 scenarios (about 5.7 GPU-hours), and leaving lead time out until the irrecoverable-failure rule exists (D-10 asks for it).
+**Proposed, waiting for the user's yes:** nothing.
 
 ## Open questions for the user
 
@@ -69,6 +69,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | 2026-12-22 | Audit fixes go through the builder/reviewer loop as T0 (D-06). |
 | 2026-12-22 | No cluster runs since 2026-12-02. |
 | 2026-12-24 | U2: E1's alarm is judged by leaving one base task out, with a same-task row beside it, a family-only baseline and within-family AUROC (D-10). |
+| 2026-12-24 | T4 approved: 663 scenarios, defective ids 1401 and 1292 left out of E1. |
 
 ## Step log
 

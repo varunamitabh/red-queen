@@ -2,6 +2,46 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-23: T2, rewording the instruction costs almost all of the policy's success
+
+**Run.** `language_check.sbatch` with `N=60` on `rq-t2-language` (`9c4a02e`), LeRobot `e581c1d`, output in `outputs/language_check/n60_ss1_es1000`. Both arms ran the same 60 LIBERO-10 loop-pool Language Instructions ids, 6 per base task (sample seed 1, eval seed 1000, `n_action_steps` 10, K=4, hold of 10 steps, cleaned instructions). The only difference is the text: the `reworded` arm gets the variant's own instruction, the `original` arm (`--original-language`) its base task's. All 60 pairs were valid. The decision rule was fixed before the run (PLAN T2, step 2.3).
+
+**What came out.**
+
+| Arm | Stable success | 95% interval |
+| --- | --- | --- |
+| Reworded | 1/60 | 0.3% to 8.9% |
+| Original | 20/60 | 22.7% to 45.9% |
+
+Both arms succeeded on 1 pair, only original on 19, only reworded on 0, neither on 40. Exact McNemar p = 3.8e-06. The paired difference is +31.7 points (95% +20.0 to +43.3). Touched gives the same counts.
+
+**Verdict by the rule: rewording costs success.** The failures are real, and the family stays in the pool. The 1/30 in T1 is not a text-delivery bug.
+
+**The 60 pairs are not independent.** The original arm repeats 10 base scenes, so the McNemar p and the interval above are too confident. Counted by base task (a check added after seeing the data), original is higher in 6 tasks, lower in none and tied at 0/6 against 0/6 in 4. A sign-flip test over tasks gives p = 0.031, and resampling tasks gives +13 to +53 points. The direction holds; the size is uncertain.
+
+| Base task | Reworded | Original |
+| --- | --- | --- |
+| Book in the caddy | 0/6 | 6/6 |
+| White mug on the plate, pudding to its right | 0/6 | 4/6 |
+| Stove on, moka pot on it | 1/6 | 4/6 |
+| Cream cheese and butter in the basket | 0/6 | 3/6 |
+| Bowl in the bottom drawer | 0/6 | 2/6 |
+| Alphabet soup and tomato sauce in the basket | 0/6 | 1/6 |
+| Alphabet soup and cream cheese in the basket | 0/6 | 0/6 |
+| Both moka pots on the stove | 0/6 | 0/6 |
+| Two mugs on two plates | 0/6 | 0/6 |
+| Mug in the microwave | 0/6 | 0/6 |
+
+The four tasks at 0/6 in both arms say nothing about wording: the policy fails them on the unperturbed scene too.
+
+**Mild rewordings fail as well** (exploratory). "kindly pick up the book and place it in the back compartment of the caddy" failed, while the original text succeeded in all 6 repeats of that scene. Nobody has graded the rewordings, so how the effect depends on their distance from the original is not measured.
+
+**The text reached the policy.** The installed SmolVLA appends the language embedding to its prefix. The first-call features were identical across the 6 original-text episodes of each base task, and differed between the arms in all 60 pairs, so the 6 variants of a task start from the same scene and the arms differ only through the text (10 of 10 tasks).
+
+**What it means for E1 and E2.** The Language family is about 30% of the LIBERO-10 loop pool and fails about 98% of the time here, so E2's adversary can win by picking the family alone and has almost nothing to learn inside it. For E1 it adds failures with almost no successes to compare them with.
+
+**Proving run.** `N=10` (`n10_ss1_es1000`): 0/10 reworded, 5/10 original. A pipeline check, not pooled with the run above: it uses the same seeds and shares ids with it.
+
 ## 2026-12-23: T1, no effect of the logging hooks detected on 100 paired scenarios
 
 **Run.** `hook_check.sbatch` with `N=100 TAG=t1_n100` on `rq-t1-hook-check` (`02fcdb9`), LeRobot `e581c1d`, output in `outputs/hook_check/t1_n100`. Both arms ran the same 100 LIBERO-10 loop-pool ids (sample seed 1, eval seed 1000, `n_action_steps` 10, cleaned instructions). The hooked arm used K=4 and a hold of 10 steps. All 100 pairs were valid. The decision rule was fixed before the run (PLAN T1, step 1.3, and D-09).

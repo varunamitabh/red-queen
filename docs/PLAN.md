@@ -109,7 +109,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - **PASS IF** there are 30 rows, each a rewording of its own task with no file-name suffix, except 1401, which shows the junk text.
   - **FAIL IF** a row carries a suffix, belongs to another task, is empty, or equals the original instruction. Then text delivery is the bug: stop, and replace 2.2 and 2.3 with a fix.
 
-- [x] **2.2 One job that runs the same Language scenarios with the reworded and with the original instruction.**
+- [C] **2.2 One job that runs the same Language scenarios with the reworded and with the original instruction.**
   - `run_eval.py` gets `--original-language`: Language variants receive their base task's instruction (the task name cut at `_language_`, then the existing cleaning). Off by default; refused together with `--raw-language`. A Language name it cannot convert raises.
   - Every episode row records the setting (I6). This adds a field, so the builder labels it under §7 and updates IMPLEMENTATION.md and `check_logs.py`; old rows without the field stay readable.
   - New `scripts/hpc/language_check.sbatch`, modelled on `hook_check.sbatch`: draws the ids once, saves them with the commit, and runs a `reworded` and an `original` arm with the same seed and otherwise identical flags. Both arms are hooked, K=4, hold of 10 steps. It runs `check_logs.py` on both arms, then the analysis; any failure fails the job, and it never overwrites a run.
@@ -119,7 +119,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Checkpoint: the suite passes; `bash -n`; §11.6 lint.
   - No change to the oracle, the validity gate, the splits, the exam or the default protocol.
 
-- [ ] **2.3 CLUSTER CHECK: 60 scenarios per arm (user).** `N=10` first, to prove the job end to end, then 60. At about 31 s per episode, 60 pairs take about 1 h 5 min plus loading. The measure is **stable success**; touched is reported beside it. The rule is fixed before the run, for at least 54 valid pairs (fewer is a pipeline check). The first case that applies decides:
+- [C] **2.3 CLUSTER CHECK: 60 scenarios per arm (user).** Done 2026-12-23: REWORDING COSTS SUCCESS (1/60 reworded, 20/60 original, p = 3.8e-06). `N=10` first, to prove the job end to end, then 60. At about 31 s per episode, 60 pairs take about 1 h 5 min plus loading. The measure is **stable success**; touched is reported beside it. The rule is fixed before the run, for at least 54 valid pairs (fewer is a pipeline check). The first case that applies decides:
   - **Original stable success at most 5%:** the text is not the cause. The policy or our setup fails these base scenes even as shipped. Stop and investigate before any rerun.
   - **Original higher, McNemar p < 0.05:** the rewording costs success. The failures are real, and the family stays in the pool.
   - **Reworded higher, p < 0.05:** unexpected. Stop and investigate.
@@ -127,7 +127,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Power (simulated): from a reworded rate of 3%, 60 pairs detect an original rate of 30% about 93% of the time, 20% about 70%, and 15% about 46%. 30 pairs would detect 30% only about 70% of the time.
   - Limit: the 60 original-text episodes come from only 10 base scenes, so they are not independent. McNemar treats them as if they were; the per-task table shows whether one or two tasks carry the result.
 
-**Gate T2:** 2.1 pasted back; 2.2 has a reviewer PASS; 2.3 judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge.
+**Gate T2:** 2.1 pasted back; 2.2 has a reviewer PASS; 2.3 judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-23** (`n10_ss1_es1000`, `n60_ss1_es1000`).
 
 **Not in T2.** Removing defective ids from the pool (U6), changing the exam, longer token limits, instruction cleaning for other families, and any training on reworded text.
 

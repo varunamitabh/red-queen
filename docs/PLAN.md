@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.11 (2026-12-24). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.12 (2026-12-24). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -187,7 +187,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **Design.** One rollout of every usable LIBERO-10 loop-pool scenario: 663, the pool minus the defective Language ids 1401 and 1292. Protocol as in T1 to T3: `n_action_steps` 10, K=4, hold of 10 steps, cleaned instructions, eval seed 1000. The three scores are disagreement, inconsistency and feature drift. None is trained, and none uses other episodes or labels.
 
-**The headline** is each score's AUROC *within* a perturbation family at matched elapsed time, averaged over families by their number of success-failure pairs. Knowing the clock or the family alone scores 0.5 on it, so a value above 0.5 cannot come from either. The alarm results (D-10) are reported beside it, without a pass mark.
+**The headline** (D-11) is each score's AUROC *within* a perturbation family and base task at matched elapsed time, averaged over these strata by their number of success-failure pairs. Knowing the clock, the family or the task alone scores 0.5 on it, so a value above 0.5 cannot come from any of them. It covers only strata with both outcomes: tasks the policy never solves add nothing (4 of the 10 in T1 and T3). The alarm results (D-10) are reported beside it, without a pass mark.
 
 **Why all 663.** Simulated on 2026-12-24 (300 runs per row, one-off script, not committed). Family success rates were assumed from T1 and T2 (Language 2%, Light 26%, Layout 36%, Robot 17%), with normal scores and made-up variation between tasks, and without the time matching. "Detected" means the interval that resamples tasks lies above 0.5. Use it to compare designs, not to predict the result.
 
@@ -196,9 +196,10 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 | 400 episodes, 95% interval | 3.4 | about 86 | 46% | 94% |
 | **663 episodes, 95% interval** | 5.7 | about 150 | 66% | 97% |
 | 479, without Language, 95% interval | 4.1 | about 146 | 61% | 97% |
-| **663 episodes, 98.3% interval (the rule in 4.4)** | 5.7 | about 150 | 50% | 93% |
+| 663 episodes, 98.3% interval (the first rule) | 5.7 | about 150 | 50% | 93% |
 
-- Three scores are judged, so the rule uses 98.3% intervals (0.05 / 3). With no signal, a score's interval lay above 0.5 in about 1% of runs.
+- **This table was made for the first rule (within family only), which D-11 replaces.** It still supports the choice of 663 episodes. For the rule in use, see D-11.
+- Three scores were judged, so that rule used 98.3% intervals (0.05 / 3). With no signal, a score's interval lay above 0.5 in about 1% of runs.
 - Language is kept: it costs about 1.6 h, adds almost nothing to the headline, and is needed for the alarm's catch rate on the whole pool.
 - T1's rate of 18/100 would give about 120 successes, fewer than the simulation assumed.
 
@@ -227,13 +228,13 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Checkpoint: the suite passes; §11.6 lint.
 
 - [ ] **4.3 The analysis reports the headline, the baselines and the verdict.**
-  - Per score: the headline with its 98.3% task-bootstrap interval, and the AUROC within each family with its `n`. Naive and time-matched AUROC stay, and AUPRC is added beside the failure rate, which is what a random score gets.
+  - Per score: the headline, and its two-sided p from a permutation test that shuffles outcomes within each family-and-task stratum (20,000 shuffles, fixed seed, p = (1 + count) / (1 + shuffles)). A 95% interval that resamples tasks is printed as a description only. Also printed: the strata and pairs used, the tasks that contribute none, and the AUROC within each family with its `n`. Naive and time-matched AUROC stay, and AUPRC is added beside the failure rate, which is what a random score gets.
   - **Matched time:** the latest of steps 50, 100, 150, 200 and 300 at which at least 90% of the valid successes are still running. It depends only on episode lengths, never on scores. The other steps are printed as secondary.
   - Baselines: timestep; perturbation family (each family's failure rate in this same log, which flatters the baseline); action norm (DESIGN E1). The verdict covers only the three scores.
-  - Diagnostic: the AUROC within family *and* base task. If the headline is positive and this is not, the score may be recognising hard tasks rather than failing episodes, and the verdict line says so.
+  - Diagnostic: the AUROC within family only (the first rule's headline). If it is clearly higher than the headline, the score partly recognises hard tasks.
   - Files: `scripts/analyze_monitor.py`, `redqueen/stats.py`, `redqueen/scores.py` (action norm), tests, IMPLEMENTATION.
-  - Edge cases and patterns: a family or stratum with one outcome only (no pairs, weight 0, shown as undefined); a bootstrap draw with no pairs, counted; clock leak (P5); saturation (P2); scores never read state or the predicate (P10).
-  - Tests: a score that only knows the family gets a high pooled AUROC and exactly 0.5 on the headline; a score that only knows the task passes the headline and is caught by the diagnostic; a hand-computed stratified AUROC; the matched-time rule at its 90% boundary; every branch of the verdict and its boundaries.
+  - Edge cases and patterns: a family or stratum with one outcome only (no pairs, weight 0, shown as undefined); a bootstrap draw with no pairs, counted; no stratum with pairs at all; tied scores; clock leak (P5); saturation (P2); scores never read state or the predicate (P10).
+  - Tests: a score that only knows the family, and one that only knows the task, get a high pooled AUROC and exactly 0.5 on the headline; a hand-computed stratified AUROC; the permutation p against full enumeration on a tiny log; shuffles never cross strata; the matched-time rule at its 90% boundary; every branch of the verdict and its boundaries.
   - Checkpoint: the suite passes; §11.6 lint.
 
 - [x] **4.5 The log records the time the policy takes to act** (added 2026-12-24 at the user's request; built before 4.4).
@@ -246,7 +247,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Result impact: `!! BREAKS LOG FORMAT`. Tier C, in the 4.4 proving run: `think_s` is plausible (calibration suggests about 0.26 s per policy call at K=1), and the frequency is the real one.
   - Checkpoint: the suite passes; `bash -n` if a job script changes; §11.6 lint.
 
-- [ ] **4.6 The analysis reports failure type, warning time before overdue, and real elapsed time** (added 2026-12-24 at the user's request; built before 4.4, and before 4.3 while U7 is open: it needs only 4.2 and 4.5).
+- [ ] **4.6 The analysis reports failure type, warning time before overdue, and real elapsed time** (added 2026-12-24 at the user's request; built before 4.4, and before 4.3: it needs only 4.2 and 4.5).
   - All of it is descriptive. None of it enters the verdict or any monitor score, and none of it is called lead time.
   - **Stalled:** a failure with at least 50 steps in a row where the commanded arm translation (norm of the first three action values) is at most 0.1. In T1 and T3 no success was that still for 50 steps even in total. Other failures are "active". It measures what the policy asked for, not whether the arm moved. The share of still steps is also reported for successes and failures.
   - **Overdue:** one cut-off for every task, step 350, fixed from T1 and T3, where 62 of 66 successes had come by then (some are reruns of one scenario, and most T3 successes are not from a uniform draw). Reported: how many successes in this run come later, and, for each held-out alarm of 4.2, the share of failures warned before step 350 and the median steps left.
@@ -259,10 +260,10 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 - [ ] **4.4 CLUSTER CHECK: the E1 run (user).** First 2 shards with `N=16` in total (about 5 min per shard plus loading) to prove the job and the analysis end to end, under its own tag. Then all 663 in 2 shards, about 2.9 h each plus loading. The rule is fixed before the run; the first case that applies decides:
   - **Fewer than 597 valid episodes (90%):** a pipeline check, not a verdict. Explain the missing or invalid episodes first.
   - **Fewer than 60 successes, or successes in fewer than 6 base tasks:** too few to judge. Report the counts and the alarm table, and claim nothing.
-  - **Otherwise, per score,** by the 98.3% interval of the headline:
-    - entirely above 0.5: the score predicts failure beyond elapsed time and perturbation family. Quote the family-and-task diagnostic in the same sentence.
-    - entirely below 0.5: unexpected. Report it as reversed, claim nothing, and investigate. The sign is not flipped after the fact.
-    - otherwise: inconclusive. Report the AUROC and its interval, and claim nothing.
+  - **Otherwise, per score,** by the headline's permutation test (D-11):
+    - p < 0.05 / 3 and the headline above 0.5: the score predicts failure beyond elapsed time, perturbation family and task, on the tasks the policy sometimes solves. Name how many tasks contribute in the same sentence.
+    - p < 0.05 / 3 and the headline below 0.5: unexpected. Report it as reversed, claim nothing, and investigate. The sign is not flipped after the fact.
+    - otherwise: inconclusive. Report the AUROC, its p and its interval, and claim nothing.
   - Limits: one rollout per scenario, and outcomes vary between runs (T1), which pulls every AUROC towards 0.5. With only 10 tasks the interval is approximate. Two base tasks share a scene, so holding one out is not a fully unseen scene. A simulator crash ends its shard; the finished episodes stay on disk.
 
 **Gate T4:** 4.1 to 4.3, 4.5 and 4.6 have a reviewer PASS; 4.4 is judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge.
@@ -288,3 +289,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-24 v0.9: T3 done and merged; T4 (the E1 rerun) proposed.
 - 2026-12-24 v0.10: T4 approved.
 - 2026-12-24 v0.11: T4 gains 4.5 (time to act) and 4.6 (failure type, overdue, elapsed time) at the user's request.
+- 2026-12-24 v0.12: T4's verdict compares within family and base task (D-11), before any E1 data.

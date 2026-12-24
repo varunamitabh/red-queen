@@ -150,10 +150,10 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 - In the full pool the adversary spends about 68% of its budget on Language, against 30% for uniform. The lift is just as large when no other cell differs, so **this run can show that the adversary finds the weak family, not that it learns anything finer.**
 - That is still a fair E2 result: T2 showed the family's failures are real, and the adversary is not told about them.
 
-- [ ] **3.1 The search leaves out the defective ids and fixes the rollout seed.**
+- [x] **3.1 The search leaves out the defective ids and fixes the rollout seed.**
   - Task ids 1401 and 1292 (1-based) are dropped from the pool of both arms, and the job prints them with the reason. They keep one definition in `redqueen/`, which `scripts/language_ids.py` then uses too. The manifest and the split are unchanged.
   - `search.py` passes an explicit `--seed` to every `lerobot-eval` call, set by `EVAL_SEED` in `search.sbatch` (default 1000, as in T1 and T2). Today none is passed, so the run depends on LeRobot's default. `SEED` keeps its meaning (the samplers).
-  - Files: `scripts/hpc/search.py`, `scripts/hpc/search.sbatch`, `scripts/language_ids.py`, one module in `redqueen/`, tests, IMPLEMENTATION, RESULTS.
+  - Files: `scripts/hpc/search.py`, `scripts/hpc/search.sbatch`, `scripts/language_ids.py`, `scripts/check_logs.py` (added in review: §7 requires it), one module in `redqueen/`, tests, IMPLEMENTATION, RESULTS.
   - Edge cases and patterns: 1-based ids against 0-based registry indices (P7); an excluded id missing from the pool raises (P8); the seed reaches both arms in every round.
   - Tests: neither id is ever proposed by either sampler, even when the pool is exhausted, while its neighbours still are; `language_ids.py` output is unchanged; both arms get the same seed (stubs).
   - Result impact: `!! BREAKS COMPARABILITY` with earlier E2 runs, all of them discarded or pipeline checks.

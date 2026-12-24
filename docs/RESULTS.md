@@ -2,6 +2,23 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-24: E1 proving run: the job and the analyses work on the real stack (pipeline check)
+
+**Run.** CLUSTER CHECK T4/4.4 block B, `rollout.sbatch` at `af9d617`: the same 16 loop-pool scenarios from LIBERO-10 with K=4 (`e1_prove`) and K=1 (`e1_prove_k1`), 2 shards each, `n_action_steps=10`, seed 1000, NVIDIA L4. This is not an E1 result: 16 valid episodes per run, where the rule needs 597.
+
+**What came out.** All 32 episodes are complete and valid, and both runs hold the same 16 ids. The control frequency is 20 Hz in every episode. Stable success was 2/16 in each run (12%, 3% to 36%). A resubmitted shard refused to start and left the earlier files unchanged.
+
+| | K=4 | K=1 |
+| --- | --- | --- |
+| Median time per policy call | 0.253 s (776 calls) | 0.210 s (779 calls) |
+| Median time between steps without a call | 0.0048 s | 0.0049 s |
+| Share of elapsed time on policy calls | 34% | 30% |
+| Median time to success (n=2) | 19.67 s | 19.66 s |
+
+**Reading.** The monitor's three extra samples add about 0.04 s to a policy call on this GPU. The simulator stood still during the calls. No failure was a stall (0/14 in each run, 0% to 22%), again by commanded motion only.
+
+**Not yet confirmed.** The slurm lines showing the commit and that no tracked file was changed were not pasted back.
+
 ## 2026-12-24: T4 check on the finished T1 and T3 logs: no failure is a stall (exploratory)
 
 **Run.** `scripts/analyze_time.py` (branch `rq-t4-e1-rerun`; the user was given `b10ded2`, the hash was not pasted back) on `outputs/hook_check/t1_n100/hooked`, `outputs/search/t3_full/uniform` and `outputs/search/t3_full/adversary`. No new rollouts. Protocol as in the T1 and T3 entries. Some scenarios appear in more than one of the three logs, so they are not independent.

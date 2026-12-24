@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.6 (2026-12-23). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.8 (2026-12-23). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -131,6 +131,55 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **Not in T2.** Removing defective ids from the pool (U6), changing the exam, longer token limits, instruction cleaning for other families, and any training on reworded text.
 
+## T3: E2 rerun, does the adversary find failures faster than uniform sampling? (worktree `t3-e2-rerun`, branch `rq-t3-e2-rerun`, from `main`) — APPROVED 2026-12-23
+
+**Why.** E2 has no usable result: the first run was discarded (RESULTS 2026-12-02), and `check04` had 8 episodes per arm. T1 and T2 leave two problems: uniform sampling fails about 82% of the time, and the Language family fails almost always, so the adversary can win by picking it.
+
+**Design.** Full LIBERO-10 loop pool minus the two defective Language ids, 200 episodes per arm (10 rounds of 20), one search. The headline is the lift over uniform. The budget share per family is printed beside it, because it says where a lift comes from.
+
+**Why this design.** Simulated on 2026-12-23 with the repo's samplers and pool, 2,000 searches per design. The per-cell success rates are assumed from T1 and T2, and the two defective ids were still in the pool. "Detected" means the analysis interval lies entirely above 1.
+
+| Design | Mean lift | Detected | Detected if cells differ more | Detected if non-Language cells are equal |
+| --- | --- | --- | --- | --- |
+| **Full pool, 200 per arm** | 1.12 | 81% | 86% | 80% |
+| Without Language, 200 per arm | 1.03 | 5% | 26% | 1.6% (false positives) |
+| Without Language, 400 per arm | 1.01 | 2% | 2% | 1.8% (false positives) |
+| Without Language, three searches of 200, pooled | 1.03 | 10% | 68% | 1.8% (false positives) |
+
+- Without Language, a sampler that already knew the assumed cell rates would reach only 1.09x (1.18x if cells differ more). More budget makes it worse, because 400 episodes use up most of the 479 scenarios.
+- In the full pool the adversary spends about 68% of its budget on Language, against 30% for uniform. The lift is just as large when no other cell differs, so **this run can show that the adversary finds the weak family, not that it learns anything finer.**
+- That is still a fair E2 result: T2 showed the family's failures are real, and the adversary is not told about them.
+
+- [ ] **3.1 The search leaves out the defective ids and fixes the rollout seed.**
+  - Task ids 1401 and 1292 (1-based) are dropped from the pool of both arms, and the job prints them with the reason. They keep one definition in `redqueen/`, which `scripts/language_ids.py` then uses too. The manifest and the split are unchanged.
+  - `search.py` passes an explicit `--seed` to every `lerobot-eval` call, set by `EVAL_SEED` in `search.sbatch` (default 1000, as in T1 and T2). Today none is passed, so the run depends on LeRobot's default. `SEED` keeps its meaning (the samplers).
+  - Files: `scripts/hpc/search.py`, `scripts/hpc/search.sbatch`, `scripts/language_ids.py`, one module in `redqueen/`, tests, IMPLEMENTATION, RESULTS.
+  - Edge cases and patterns: 1-based ids against 0-based registry indices (P7); an excluded id missing from the pool raises (P8); the seed reaches both arms in every round.
+  - Tests: neither id is ever proposed by either sampler, even when the pool is exhausted, while its neighbours still are; `language_ids.py` output is unchanged; both arms get the same seed (stubs).
+  - Result impact: `!! BREAKS COMPARABILITY` with earlier E2 runs, all of them discarded or pipeline checks.
+  - Checkpoint: the suite passes; `bash -n`; §11.6 lint.
+
+- [ ] **3.2 The analysis shows where the lift comes from and prints the verdict.**
+  - `analyze_search.py` adds, per arm and family: episodes, budget share, valid failures, and failure rate with its Wilson interval. It prints invalid episodes by reason (I3), the ceiling on the lift (1 / uniform failure rate), and the verdict by the rule in 3.3.
+  - It also prints the failure rate per arm outside Language, labelled as a diagnostic. It is not a fair test: the adversary's share there depends on its own outcomes, and the simulation leaves it about 64 episodes against 140.
+  - The existing rate, lift and interval calculations do not change.
+  - Files: `scripts/analyze_search.py`, tests, IMPLEMENTATION.
+  - Edge cases and patterns: a family with no episodes in an arm; zero uniform failures (lift undefined); all episodes invalid; a saturated uniform arm (P2); unmatched rows still counted (P8).
+  - Tests: hand-made logs with known family counts and shares; invalid reasons counted; each branch of the rule, including its boundaries; existing numbers unchanged on a fixture.
+  - Checkpoint: the suite passes; §11.6 lint.
+
+- [ ] **3.3 CLUSTER CHECK: the E2 run (user).** First `ROUNDS=2 BATCH=4` to prove the job end to end (16 episodes, about 11 min), then `ROUNDS=10 BATCH=20 SEED=1` (400 episodes, about 3.7 h at 31 s per episode and 40 s per policy build). `SEED=1` because the discarded run used the default 0. The rule is fixed before the run; the first case that applies decides:
+  - **Fewer than 180 valid episodes in either arm:** a pipeline check, not a verdict. Explain the invalid episodes first.
+  - **Uniform failure rate at least 95%:** saturated. No verdict; find out why it is so far above the 82% in T1.
+  - **Lift interval entirely above 1:** the adversary finds failures faster than uniform sampling. Report the family shares in the same sentence. If its Language share is above uniform's, the claim is "it finds the Language weakness", with no claim about finer learning.
+  - **Lift interval entirely below 1:** unexpected. Stop and investigate.
+  - **Otherwise:** inconclusive. Report the lift and its interval, and claim nothing. By the simulation this happens about 1 time in 5 even if the effect is real. Do not rerun with new seeds until one passes.
+  - Limits: one search on one pool. The interval treats episodes as independent, although the adversary adapts and the arms share many scenarios (57% in the simulation). A crash or timeout skips the analysis; finished rounds stay on disk and can be analysed by hand.
+
+**Gate T3:** 3.1 and 3.2 have a reviewer PASS; 3.3 is judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge.
+
+**Not in T3.** Changing the adversary, the reward, the oracle, the validity gate or the exam; U1; removing the defective ids from other scripts; resuming a crashed search; an E2 on an easier suite, which is what a test of finer learning would need and which requires new splits.
+
 ## Next tasks (to be planned after T0 and the open questions)
 
 Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). `analyze_search.py`'s docstring wrongly says `raw hits` was called "touched" in RESULTS 2026-12-02; two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit). `docs/IMPLEMENTATION.md` ("Tests") and a comment in `tests/test_t1_hook_check.py` still call "unhooked success means the predicate fired" unverified; T1/1.3 run A closed it (T1 merge audit). Cleaning leaves a stray "moved" at the end of 187 LIBERO-Goal Objects Layout instructions (for example id 1913), and the test regex misses it; no LIBERO-10 name is affected (T2 research).
@@ -145,3 +194,5 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-23 v0.4: T2 proposed.
 - 2026-12-23 v0.5: T2 approved.
 - 2026-12-23 v0.6: T2 done and merged.
+- 2026-12-23 v0.7: T3 proposed.
+- 2026-12-23 v0.8: T3 approved.

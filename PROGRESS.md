@@ -10,7 +10,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-23)
 
-- **Resume here:** T0, T1 and T2 are merged into `main` and pushed. No task is in progress, no agent is running, no worktree is open and no cluster job is awaited. On 2026-12-23 the user asked not to start a new task in that session. The first action is to ask which proposed task to plan (Next steps, "Proposed"); the recommendation is the E2 rerun, starting with how to treat the Language Instructions family. Nothing there is approved yet.
+- **Resume here:** T0, T1 and T2 are merged into `main` and pushed. **T3, the E2 rerun (PLAN T3), is approved and in progress** (user, 2026-12-23), in worktree `.worktrees/t3-e2-rerun`, branch `rq-t3-e2-rerun`. Next: step 3.1, then 3.2, then the user's CLUSTER CHECK 3.3. No cluster job is awaited yet.
 - **Pushed:** `main` (2026-12-23, user's request), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`) and `rq-t2-language` (at `9c4a02e`). The user's cluster clone is on `rq-t2-language`; it should move to `main` before the next job.
 - Code base: `48e8ee4` on `main` (T2 merged 2026-12-23). 234 tests pass locally in about 23 s; the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
@@ -25,10 +25,11 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Done:** T2 — why the Language Instructions scenarios almost never succeed (PLAN T2), user, 2026-12-23. Branch `rq-t2-language`; worktree removed after the merge. Step 2.1 PASS 2026-12-23 (user, T1 log `t1_n100/hooked`): 30 rows, each a rewording of its own task, no suffix, none empty or equal to the original; 1401 shows the junk text as predicted. About half stay close to the original wording (for example 1317, 1160, 1295), and the 30 cover 8 of the 10 base tasks. Step 2.2 PASS and committed (`9c4a02e`), pushed 2026-12-23; step 2.3 PASS 2026-12-23 (`n60_ss1_es1000`): 1/60 reworded, 20/60 original. Gate T2 met. **Merged into `main` 2026-12-23** (user's OK; merge `f34cfb2`, nits `48e8ee4`, reviewer AUDIT PASS, 234 tests). Pushed with `main`.
 
+**Approved, in progress:** T3 — the E2 rerun (PLAN T3), steps 3.1 to 3.3, user, 2026-12-23. Full loop pool minus ids 1401 and 1292, 200 episodes per arm. This settles U6 for E2 only.
+
 **Proposed, waiting for the user's yes:**
 
 1. **Plan the E1 rerun.** Needs U2 answered first.
-2. **Plan the E2 rerun.** Uniform sampling fails about 82% of the time, so the lift is capped at about 1.22x; the pool or the measure needs a decision. T2 adds that the Language family (about 30% of the pool) failed 59 of 60 times, so the adversary could win by picking that family alone.
 
 ## Open questions for the user
 

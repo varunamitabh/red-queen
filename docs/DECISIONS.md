@@ -79,3 +79,12 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Why:** PLAN 1.3's power figures are for 100 pairs. 90 tolerates a few invalid episodes and keeps power close to them.
 - **Affects:** if more than 10 pairs are invalid, the full run gives no verdict and must be explained first.
 - **Implemented in:** `rq-t1-hook-check` T1/1.2.
+
+**D-10 — E1's alarm is judged on tasks its threshold never saw** (2026-12-24, user; settles PROGRESS U2)
+
+- **Decision:** for each of the 10 LIBERO-10 base tasks, fit the conformal threshold on the successful episodes of the other nine and apply it to that task's episodes, failures included. Catch rate, false alarms and lead time all come from these held-out judgements. False alarms are reported pooled and per task, with `n`, and with an interval that resamples whole tasks. A second row holds out episodes within the same tasks; the gap between the rows is the cost of an unseen task. E1 also gets a baseline that knows only the perturbation family, and AUROC within each family.
+- **Alternatives:** one fixed task split (with 10 tasks, depends heavily on which land where); a random episode split only (says nothing about unseen tasks, and Language variants of a task share a scene); one threshold per task (too few successes); calibrating on the validation split (needs new rollouts, and that split is for choosing checkpoints); AUROC only (drops the lead time DESIGN E1 asks for).
+- **Why:** today the threshold is fitted and scored on the same episodes, so the false-alarm count is bounded by construction (P14). The family baseline is there because Language fails almost always, so a score could look good by recognising the family.
+- **Limits:** the conformal guarantee needs exchangeable episodes, which unseen tasks are not, so the false-alarm rate is measured, not guaranteed. A task with no successes gives no false-alarm estimate, and the table says so. A threshold at 10% needs at least 9 calibration successes.
+- **Affects:** the meaning of E1's alarm numbers (`!! BREAKS COMPARABILITY` when implemented). The AUROCs of the current untrained scores use no threshold and do not change.
+- **Implemented in:** not yet; part of the E1 rerun plan.

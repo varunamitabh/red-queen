@@ -2,7 +2,7 @@
 
 An evaluation loop for robot policies that is built so the score can only go up if the robot actually gets better.
 
-> Status: in active development. The evaluator half is built and tested, and the first two experiments (E1 and E2) are coded and waiting on cluster time. No headline results yet. See [where things stand](#where-things-stand).
+> Status: in active development. The evaluator half is built and tested, and E2 has its first result: the adversary finds failures 1.13x as fast as uniform sampling, by finding the Language weakness. E1 is coded and waiting on a rerun. See [where things stand](#where-things-stand).
 
 ## The idea in plain terms
 
@@ -65,7 +65,7 @@ The full table, and the three deliberate cheats the project will plant to prove 
 | Sealed exam | Built and committed: tiers A/B/C of 300/247/300 scenarios, 150 for validation, 665 for the loop. SHA-256 `1c1c2fe5…` |
 | Rollout logging, stable-success oracle, validity gate | Done, with a log checker that verifies each run |
 | E1: can the policy's own outputs predict failure? | Code done. Both logged batches so far were discarded: the first had empty features, the second could never reach stable success. Waiting on a rerun. |
-| E2: does the adversary find more failures than uniform sampling? | Code done and tested against a simulated oracle. The first cluster run was discarded (stable success unreachable); waiting on a rerun. |
+| E2: does the adversary find more failures than uniform sampling? | Done, one search of 200 episodes per arm: 1.13x the failures of uniform sampling (95% 1.06 to 1.22). It gets there by finding the Language weakness; nothing finer is shown. See [RESULTS](docs/RESULTS.md). |
 | E0 (reproduce published numbers) | Next, from the E1 rollouts |
 | E3 (fine-tuning rounds), E4 (planted cheats) | Planned |
 

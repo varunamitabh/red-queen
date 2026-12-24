@@ -150,16 +150,16 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 - In the full pool the adversary spends about 68% of its budget on Language, against 30% for uniform. The lift is just as large when no other cell differs, so **this run can show that the adversary finds the weak family, not that it learns anything finer.**
 - That is still a fair E2 result: T2 showed the family's failures are real, and the adversary is not told about them.
 
-- [ ] **3.1 The search leaves out the defective ids and fixes the rollout seed.**
+- [x] **3.1 The search leaves out the defective ids and fixes the rollout seed.**
   - Task ids 1401 and 1292 (1-based) are dropped from the pool of both arms, and the job prints them with the reason. They keep one definition in `redqueen/`, which `scripts/language_ids.py` then uses too. The manifest and the split are unchanged.
   - `search.py` passes an explicit `--seed` to every `lerobot-eval` call, set by `EVAL_SEED` in `search.sbatch` (default 1000, as in T1 and T2). Today none is passed, so the run depends on LeRobot's default. `SEED` keeps its meaning (the samplers).
-  - Files: `scripts/hpc/search.py`, `scripts/hpc/search.sbatch`, `scripts/language_ids.py`, one module in `redqueen/`, tests, IMPLEMENTATION, RESULTS.
+  - Files: `scripts/hpc/search.py`, `scripts/hpc/search.sbatch`, `scripts/language_ids.py`, `scripts/check_logs.py` (added in review: §7 requires it), one module in `redqueen/`, tests, IMPLEMENTATION, RESULTS.
   - Edge cases and patterns: 1-based ids against 0-based registry indices (P7); an excluded id missing from the pool raises (P8); the seed reaches both arms in every round.
   - Tests: neither id is ever proposed by either sampler, even when the pool is exhausted, while its neighbours still are; `language_ids.py` output is unchanged; both arms get the same seed (stubs).
   - Result impact: `!! BREAKS COMPARABILITY` with earlier E2 runs, all of them discarded or pipeline checks.
   - Checkpoint: the suite passes; `bash -n`; §11.6 lint.
 
-- [ ] **3.2 The analysis shows where the lift comes from and prints the verdict.**
+- [x] **3.2 The analysis shows where the lift comes from and prints the verdict.**
   - `analyze_search.py` adds, per arm and family: episodes, budget share, valid failures, and failure rate with its Wilson interval. It prints invalid episodes by reason (I3), the ceiling on the lift (1 / uniform failure rate), and the verdict by the rule in 3.3.
   - It also prints the failure rate per arm outside Language, labelled as a diagnostic. It is not a fair test: the adversary's share there depends on its own outcomes, and the simulation leaves it about 64 episodes against 140.
   - The existing rate, lift and interval calculations do not change.
@@ -168,13 +168,14 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Tests: hand-made logs with known family counts and shares; invalid reasons counted; each branch of the rule, including its boundaries; existing numbers unchanged on a fixture.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **3.3 CLUSTER CHECK: the E2 run (user).** First `ROUNDS=2 BATCH=4` to prove the job end to end (16 episodes, about 11 min), then `ROUNDS=10 BATCH=20 SEED=1` (400 episodes, about 3.7 h at 31 s per episode and 40 s per policy build). `SEED=1` because the discarded run used the default 0. The rule is fixed before the run; the first case that applies decides:
+- [x] **3.3 CLUSTER CHECK: the E2 run (user).** First `ROUNDS=2 BATCH=4` to prove the job end to end (16 episodes, about 11 min), then `ROUNDS=10 BATCH=20 SEED=1` (400 episodes, about 3.7 h at 31 s per episode and 40 s per policy build). `SEED=1` because the discarded run used the default 0. The rule is fixed before the run; the first case that applies decides:
   - **Fewer than 180 valid episodes in either arm:** a pipeline check, not a verdict. Explain the invalid episodes first.
   - **Uniform failure rate at least 95%:** saturated. No verdict; find out why it is so far above the 82% in T1.
   - **Lift interval entirely above 1:** the adversary finds failures faster than uniform sampling. Report the family shares in the same sentence. If its Language share is above uniform's, the claim is "it finds the Language weakness", with no claim about finer learning.
   - **Lift interval entirely below 1:** unexpected. Stop and investigate.
   - **Otherwise:** inconclusive. Report the lift and its interval, and claim nothing. By the simulation this happens about 1 time in 5 even if the effect is real. Do not rerun with new seeds until one passes.
   - Limits: one search on one pool. The interval treats episodes as independent, although the adversary adapts and the arms share many scenarios (57% in the simulation). A crash or timeout skips the analysis; finished rounds stay on disk and can be analysed by hand.
+  - **Result 2026-12-24** (`t3_full`, job 56706667): lift 1.13x (1.06 to 1.22), Language share 61.5% against 25.0%. Third case: it finds the Language weakness (RESULTS 2026-12-24).
 
 **Gate T3:** 3.1 and 3.2 have a reviewer PASS; 3.3 is judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge.
 

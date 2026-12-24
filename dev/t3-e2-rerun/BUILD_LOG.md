@@ -195,3 +195,14 @@ reverse; unmatched rows left out of the total.
 
 Verification: import from the worktree; full suite 322 passed (309 before); `py_compile` ok; ruff gate passed;
 `bash -n scripts/hpc/search.sbatch` ok.
+
+## Merge support: main (070f218) into rq-t3-e2-rerun (830d260), 2026-12-24
+
+- `docs/RESULTS.md`: conflict resolved, both entries kept (run result of 2026-12-24 first, then the code change of
+  2026-12-23, both above the T2 entries). Main's lines are unchanged. In the code-change entry only "No run has used
+  this code yet." was replaced by a pointer to the run entry. All `!!` labels kept.
+- `docs/IMPLEMENTATION.md`: test count 271 -> 322, suite time "about 25 s" -> "about 45 s".
+- Import check: inside the worktree. `pytest -q`: 322 passed, twice (62 s, then 44 s; load average about 5.7 at the
+  second). ENGINEERING 3.2 asks for under a minute. ruff gate on the 8 changed Python files, compile, `bash -n` on
+  `search.sbatch`, `git diff --check`: clean. No conflict markers. No code, test or job script changed.
+- Nothing staged or committed; `docs/RESULTS.md` still shows `UU` until the orchestrator adds it.

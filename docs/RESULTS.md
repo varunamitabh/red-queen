@@ -4,7 +4,7 @@ A dated record of every run that produced a number, newest first. Each entry say
 
 ## 2026-12-24: E1 proving run: the job and the analyses work on the real stack (pipeline check)
 
-**Run.** CLUSTER CHECK T4/4.4 block B, `rollout.sbatch` at `af9d617`: the same 16 loop-pool scenarios from LIBERO-10 with K=4 (`e1_prove`) and K=1 (`e1_prove_k1`), 2 shards each, `n_action_steps=10`, seed 1000, NVIDIA L4. This is not an E1 result: 16 valid episodes per run, where the rule needs 597.
+**Run.** CLUSTER CHECK T4/4.4 block B, `rollout.sbatch`, commit not yet confirmed (see the end of this entry): the same 16 loop-pool scenarios from LIBERO-10 with K=4 (`e1_prove`) and K=1 (`e1_prove_k1`), 2 shards each, `n_action_steps=10`, seed 1000, NVIDIA L4. This is not an E1 result: 16 valid episodes per run, where the rule needs 597.
 
 **What came out.** All 32 episodes are complete and valid, and both runs hold the same 16 ids. The control frequency is 20 Hz in every episode. Stable success was 2/16 in each run (12%, 3% to 36%). A resubmitted shard refused to start and left the earlier files unchanged.
 
@@ -17,7 +17,7 @@ A dated record of every run that produced a number, newest first. Each entry say
 
 **Reading.** The monitor's three extra samples add about 0.04 s to a policy call on this GPU. The simulator stood still during the calls. No failure was a stall (0/14 in each run, 0% to 22%), again by commanded motion only.
 
-**Not yet confirmed.** The slurm lines showing the commit and that no tracked file was changed were not pasted back.
+**Not yet confirmed: which code produced the data.** Jobs 56789974 and 56789975, submitted at `af9d617`, refused to start because the shard directories already existed. The episodes come from an earlier submission whose slurm logs have not been seen.
 
 ## 2026-12-24: T4 check on the finished T1 and T3 logs: no failure is a stall (exploratory)
 

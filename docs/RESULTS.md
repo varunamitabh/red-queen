@@ -2,6 +2,31 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-24: T4 check on the finished T1 and T3 logs: no failure is a stall (exploratory)
+
+**Run.** `scripts/analyze_time.py` (branch `rq-t4-e1-rerun`; the user was given `b10ded2`, the hash was not pasted back) on `outputs/hook_check/t1_n100/hooked`, `outputs/search/t3_full/uniform` and `outputs/search/t3_full/adversary`. No new rollouts. Protocol as in the T1 and T3 entries. Some scenarios appear in more than one of the three logs, so they are not independent.
+
+**Stalls.** None of the 434 failures (82, 165 and 187) had 50 steps in a row with a commanded arm translation of at most 0.1, and none of the 66 successes did (T1 0/82, 0% to 4%; uniform 0/165, 0% to 2%; adversary 0/187, 0% to 2%). By this measure the policy fails while moving, not by stopping. It is the motion the policy asked for, not whether the arm moved. The installed source confirms the measure: the controller is `OSC_POSE` and LeRobot's default control is relative.
+
+**Overdue.** 4 of 66 successes became stable at step 350 or later (steps 360, 361, 426 and 462), each exactly 9 steps after first reaching the goal.
+
+**A first look at the alarms, seen before the E1 run.** Held-out alarms at alpha 0.1, warnings before step 350, unseen-task row:
+
+| Log | Detector | Failures warned | False alarms before step 350 |
+| --- | --- | --- | --- |
+| T1 | disagreement | 11/82 (8% to 22%) | 1/18 (1% to 26%) |
+| T1 | inconsistency | 9/82 (6% to 20%) | 2/18 (3% to 33%) |
+| T1 | feature drift | 9/82 (6% to 20%) | 2/18 (3% to 33%) |
+| T1 | timestep | 10/82 (7% to 21%) | 1/18 (1% to 26%) |
+| T3 uniform | disagreement | 52/165 (25% to 39%) | 3/35 (3% to 22%) |
+| T3 uniform | inconsistency | 19/165 (7% to 17%) | 2/35 (2% to 19%) |
+| T3 uniform | feature drift | 8/165 (2% to 9%) | 6/35 (8% to 33%) |
+| T3 uniform | timestep | 34/165 (15% to 27%) | 5/35 (6% to 29%) |
+
+Most rates are close to the false-alarm rate or to the clock's. Disagreement in the T3 uniform arm is the only one that stands out, and T1 does not show it as clearly. The adversary arm is left out of the table: 61.5% of it is Language. These are small, exploratory numbers, not controlled for family or task, and not an E1 result.
+
+**What it means for E1.** The verdict rule (D-11, PLAN 4.3 and 4.4) was fixed and committed before these numbers were seen, and must not be changed because of them. E1 runs the same scenarios again with the same eval seed, so these logs are not independent evidence for or against its result.
+
 ## 2026-12-24: T3, the E2 rerun: the adversary finds failures faster than uniform sampling, by finding the Language weakness (lift 1.13x)
 
 **Run.** `search.sbatch` with `ROUNDS=10 BATCH=20 SEED=1 TAG=t3_full` on `rq-t3-e2-rerun` (`830d260`, read from the cluster clone after the run), job 56706667, COMPLETED 0:0 in 10,676 s, output in `outputs/search/t3_full`. One search on the LIBERO-10 loop pool without the two defective Language ids (663 scenarios, 14 cells), 200 episodes per arm. Sampler seed 1, eval seed 1000 on all 400 rows, `n_action_steps` 10, K=4, hold of 10 steps, cleaned instructions. No episode was invalid or unmatched, and neither defective id ran. The decision rule was fixed before the run (PLAN T3, step 3.3).

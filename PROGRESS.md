@@ -10,8 +10,8 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-23)
 
-- **Resume here:** T0 and T1 are merged into `main`. T2 (PLAN T2) was approved by the user on 2026-12-23 and is in progress in `.worktrees/t2-language`: step 2.2 is being built. Step 2.1 (the user prints the T1 instructions, no GPU) is awaited; if it shows wrong text, stop 2.2 and plan a fix.
-- **Pushed:** `rq-t0-audit` (at `67fb44e`) and `rq-t1-hook-check` (at `02fcdb9`). `main` is not pushed and is ahead of `origin/main`. The user's cluster clone is on `rq-t1-hook-check`.
+- **Resume here:** T0 and T1 are merged into `main`. T2 is finished except for its merge: all steps and CLUSTER CHECKs passed 2026-12-23, verdict REWORDING COSTS SUCCESS (RESULTS). No agent is running and no cluster job is awaited. The first action is the user's decision on merging `rq-t2-language` (`9c4a02e`, worktree `.worktrees/t2-language`). `docs/RESULTS.md` changed on both sides at the same place, so a builder resolves that conflict (ENGINEERING §11.2 step 7), and can fix the two T2/2.2 nits on the way.
+- **Pushed:** `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`) and `rq-t2-language` (at `9c4a02e`). `main` is not pushed and is ahead of `origin/main`. The user's cluster clone is on `rq-t1-hook-check`.
 - Code base: `149fb98` on `main` (T1 merged 2026-12-23). 160 tests pass locally in about 14 s; the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
 - **Cluster:** T1 (2026-12-23) found no effect of the hooks on 100 paired scenarios: 23/100 touched unhooked, 19/100 hooked, difference -4 points (-13 to +5). Stable success is 18/100. All earlier E1 and E2 results are discarded; both need reruns.
@@ -22,12 +22,12 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Done:** T1 — do the logging hooks change the success rate (PLAN T1), user, 2026-12-22. Branch `rq-t1-hook-check`; worktree removed after the merge. Step 1.1 done (old ids confirmed, RESULTS 2026-12-22 correction). Step 1.2 PASS and committed (`02fcdb9`). Branch pushed 2026-12-22 (user's OK). CLUSTER CHECK T1/1.3 run A (`t1_proving`, N=2) passed all ten items 2026-12-22. Run B (`t1_n100`, N=100) 2026-12-23: all items hold, verdict NO EFFECT DETECTED (RESULTS 2026-12-23). Gate T1 met. **Merged into `main` 2026-12-23** (user's OK; merge `149fb98`, reviewer AUDIT PASS, 160 tests). Not pushed.
 
-**Approved, in progress:** T2 — why the Language Instructions scenarios almost never succeed (PLAN T2), user, 2026-12-23. Worktree `.worktrees/t2-language`, branch `rq-t2-language`. Step 2.1 awaited from the user; step 2.2 building; step 2.3 after 2.2. It comes before the E1 and E2 reruns.
+**Done, not merged:** T2 — why the Language Instructions scenarios almost never succeed (PLAN T2), user, 2026-12-23. Worktree `.worktrees/t2-language`, branch `rq-t2-language`. Step 2.1 PASS 2026-12-23 (user, T1 log `t1_n100/hooked`): 30 rows, each a rewording of its own task, no suffix, none empty or equal to the original; 1401 shows the junk text as predicted. About half stay close to the original wording (for example 1317, 1160, 1295), and the 30 cover 8 of the 10 base tasks. Step 2.2 PASS and committed (`9c4a02e`), pushed 2026-12-23; step 2.3 PASS 2026-12-23 (`n60_ss1_es1000`): 1/60 reworded, 20/60 original. Gate T2 met; waiting on the user's merge decision.
 
 **Proposed, waiting for the user's yes:**
 
 1. **Plan the E1 rerun.** Needs U2 answered first.
-2. **Plan the E2 rerun.** Uniform sampling fails about 82% of the time, so the lift is capped at about 1.22x; the pool or the measure needs a decision.
+2. **Plan the E2 rerun.** Uniform sampling fails about 82% of the time, so the lift is capped at about 1.22x; the pool or the measure needs a decision. T2 adds that the Language family (about 30% of the pool) fails about 98% of the time, so the adversary could win by picking that family alone.
 
 ## Open questions for the user
 
@@ -51,7 +51,9 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | The logged action dim is `action_feature.shape[0]` of the real SmolVLA config (the hooks fall back to 7 when it is absent) | `lerobot_hooks` K-sample patch; tests in T0/0.5 | closed 2026-12-22: CHECK T0/0.5 `cc05`, dim 7 = actions dim 7 in all 20 episodes |
 | `sample_actions` returns `(batch, horizon, padded dim)`, and SmolVLA's chunk horizon is 50 | T0/0.5 fakes | closed 2026-12-22: CHECK T0/0.5 `cc05`, `chunks (52, 4, 50, 7)`, horizon 50 in all 20 episodes |
 | The K rows of one call differ only by their noise sample | disagreement score; T0/0.5 fakes | closed 2026-12-22: CHECK T0/0.5 `cc05`, disagreement min 0.018–0.068 on the two episodes printed, never 0 |
-| Language variants reach the policy with their BDDL text, unchanged and without a suffix | T2; `language.py` docstring | source read 2026-12-23 (LIBERO-plus `4976dc3`, LeRobot `e581c1d`); open until T2/2.1 confirms it from the T1 log |
+| Language variants reach the policy with their BDDL text, unchanged and without a suffix | T2; `language.py` docstring | source read 2026-12-23 (LIBERO-plus `4976dc3`, LeRobot `e581c1d`); closed 2026-12-23: T2/2.1, 30 of 30 rows in the T1 log (the text in the environment; tokens after truncation are not logged) |
+| The logged `features` (mean over the VLM prefix output) include the instruction tokens, so the instruction reaches the policy's tokenizer | the text-delivery check in CLUSTER CHECK T2/2.3 | closed 2026-12-23 (T2/2.3, N=60): the installed `modeling_smolvla.py:665` appends `lang_emb` to the prefix embeddings, and features differ in 60 of 60 pairs against a within-task spread of 0 (10 of 10 tasks) |
+| The Language variants of one base task start from the same scene | the within-task spread in the same check, and PLAN 2.3's non-independence note | closed 2026-12-23 for the 60 ids of T2/2.3: first-call features are identical within every base task |
 | One extra `check_success()` at reset does not change the episode | validity gate | open (U1) |
 
 ## Decisions already made by the user (do not re-ask)
@@ -75,3 +77,4 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | T0/0.5 | `59f60f1` (rq-t0-audit) | FAIL ×3 on the CLUSTER CHECK block only (code and tests passed every review), PASS on the 4th try with the user's yes after the 2nd and 3rd FAILs; 92 tests | PASS 2026-12-22 (`cc05`; 20 of 20 checked, OK) | 14 tests for the K-sample patch and prefix-feature capture; `install()` with a different K raises; U3 noqa comments only. New Tier L tests import torch (D-08). |
 | T0/0.6 | `67fb44e` (rq-t0-audit) | PASS; 113 tests, 10 reviewer mutants caught; `sample_ids.py` byte-identical to base on 9 argument sets | none | Unmatched rows counted on stdout, exit 0 (§4). `analyze_search` heading `touched` → `raw hits`, new `unmatched` column; no consumers, no past number changes meaning. A manifest key missing from the registry now raises. |
 | T1/1.2 | `02fcdb9` (rq-t1-hook-check) | FAIL ×1 (two weak tests, two CLUSTER CHECK items; no defect in the comparison), then PASS; 160 tests, 11 reviewer mutants caught | PASS: run A 2026-12-22 (`t1_proving`), run B 2026-12-23 (`t1_n100`) | New `hook_check.sbatch` and `compare_hooks.py`: both arms run one saved id list with one seed. No change to the hooks or `run_eval.py`. D-09. |
+| T2/2.2 | `9c4a02e` (rq-t2-language) | FAIL ×1 (verdict tests missed invalid pairs counted as valid; the text-delivery check could pass on noise), then PASS; 233 tests | N=10 PASS 2026-12-23 (`n10_ss1_es1000`); N=60 PASS 2026-12-23 (`n60_ss1_es1000`) | `--original-language`, `language_check.sbatch`, `compare_language.py`, `language_ids.py`; pairing moved to `redqueen/pairing.py`, `compare_hooks.py` output unchanged. BREAKS LOG FORMAT: rows gain `original_language`. Excluded ids 1401 and 1292 are 1-based (registry 1400, 1291). Nits left: IMPLEMENTATION says 231 tests; the protocol test only corrupts the first reworded row. |

@@ -159,7 +159,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Result impact: `!! BREAKS COMPARABILITY` with earlier E2 runs, all of them discarded or pipeline checks.
   - Checkpoint: the suite passes; `bash -n`; §11.6 lint.
 
-- [ ] **3.2 The analysis shows where the lift comes from and prints the verdict.**
+- [x] **3.2 The analysis shows where the lift comes from and prints the verdict.**
   - `analyze_search.py` adds, per arm and family: episodes, budget share, valid failures, and failure rate with its Wilson interval. It prints invalid episodes by reason (I3), the ceiling on the lift (1 / uniform failure rate), and the verdict by the rule in 3.3.
   - It also prints the failure rate per arm outside Language, labelled as a diagnostic. It is not a fair test: the adversary's share there depends on its own outcomes, and the simulation leaves it about 64 episodes against 140.
   - The existing rate, lift and interval calculations do not change.

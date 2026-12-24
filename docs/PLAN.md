@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.5 (2026-12-23). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.6 (2026-12-23). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -127,7 +127,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Power (simulated): from a reworded rate of 3%, 60 pairs detect an original rate of 30% about 93% of the time, 20% about 70%, and 15% about 46%. 30 pairs would detect 30% only about 70% of the time.
   - Limit: the 60 original-text episodes come from only 10 base scenes, so they are not independent. McNemar treats them as if they were; the per-task table shows whether one or two tasks carry the result.
 
-**Gate T2:** 2.1 pasted back; 2.2 has a reviewer PASS; 2.3 judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-23** (`n10_ss1_es1000`, `n60_ss1_es1000`).
+**Gate T2:** 2.1 pasted back; 2.2 has a reviewer PASS; 2.3 judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-23** (`n10_ss1_es1000`, `n60_ss1_es1000`). Merged 2026-12-23 (`f34cfb2`).
 
 **Not in T2.** Removing defective ids from the pool (U6), changing the exam, longer token limits, instruction cleaning for other families, and any training on reworded text.
 
@@ -144,3 +144,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-23 v0.3: T1 done and merged.
 - 2026-12-23 v0.4: T2 proposed.
 - 2026-12-23 v0.5: T2 approved.
+- 2026-12-23 v0.6: T2 done and merged.

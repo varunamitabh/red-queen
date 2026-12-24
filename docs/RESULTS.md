@@ -2,9 +2,9 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
-## 2026-12-23: T2, rewording the instruction costs almost all of the policy's success
+## 2026-12-23: T2, rewording the instruction costs success on the Language scenarios (1/60 against 20/60)
 
-**Run.** `language_check.sbatch` with `N=60` on `rq-t2-language` (`9c4a02e`), LeRobot `e581c1d`, output in `outputs/language_check/n60_ss1_es1000`. Both arms ran the same 60 LIBERO-10 loop-pool Language Instructions ids, 6 per base task (sample seed 1, eval seed 1000, `n_action_steps` 10, K=4, hold of 10 steps, cleaned instructions). The only difference is the text: the `reworded` arm gets the variant's own instruction, the `original` arm (`--original-language`) its base task's. All 60 pairs were valid. The decision rule was fixed before the run (PLAN T2, step 2.3).
+**Run.** `language_check.sbatch` with `N=60` on `rq-t2-language` (`9c4a02e`), LeRobot `e581c1d`, output in `outputs/language_check/n60_ss1_es1000`. Both arms ran the same 60 LIBERO-10 loop-pool Language Instructions ids, 6 per base task, drawn without the two defective ids 1401 and 1292 (sample seed 1, eval seed 1000, `n_action_steps` 10, K=4, hold of 10 steps, cleaned instructions). The only difference is the text: the `reworded` arm gets the variant's own instruction, the `original` arm (`--original-language`) its base task's. All 60 pairs were valid. The decision rule was fixed before the run (PLAN T2, step 2.3).
 
 **What came out.**
 
@@ -17,7 +17,7 @@ Both arms succeeded on 1 pair, only original on 19, only reworded on 0, neither 
 
 **Verdict by the rule: rewording costs success.** The failures are real, and the family stays in the pool. The 1/30 in T1 is not a text-delivery bug.
 
-**The 60 pairs are not independent.** The original arm repeats 10 base scenes, so the McNemar p and the interval above are too confident. Counted by base task (a check added after seeing the data), original is higher in 6 tasks, lower in none and tied at 0/6 against 0/6 in 4. A sign-flip test over tasks gives p = 0.031, and resampling tasks gives +13 to +53 points. The direction holds; the size is uncertain.
+**The 60 pairs are not independent.** The original arm repeats 10 base scenes, so the McNemar p and the interval above are too confident. Counted by base task (a check added after seeing the data), original is higher in 6 tasks, lower in none and tied at 0/6 against 0/6 in 4. A sign-flip test over tasks gives p = 0.031, and resampling tasks gives about +13 to +53 points (20,000 resamples, seed 0; one-off calculation from the table below, no committed script). The direction holds; the size is uncertain.
 
 | Base task | Reworded | Original |
 | --- | --- | --- |
@@ -32,15 +32,15 @@ Both arms succeeded on 1 pair, only original on 19, only reworded on 0, neither 
 | Two mugs on two plates | 0/6 | 0/6 |
 | Mug in the microwave | 0/6 | 0/6 |
 
-The four tasks at 0/6 in both arms say nothing about wording: the policy fails them on the unperturbed scene too.
+The four tasks at 0/6 in both arms say nothing about wording: the policy also failed them with the original text, though 0/6 on one scene still allows a success rate up to 39%.
 
-**Mild rewordings fail as well** (exploratory). "kindly pick up the book and place it in the back compartment of the caddy" failed, while the original text succeeded in all 6 repeats of that scene. Nobody has graded the rewordings, so how the effect depends on their distance from the original is not measured.
+**At least one mild rewording failed too** (exploratory, one example). "kindly pick up the book and place it in the back compartment of the caddy" failed, while the original text succeeded in all 6 repeats of that scene. Nobody has graded the rewordings, so how the effect depends on their distance from the original is not measured.
 
 **The text reached the policy.** The installed SmolVLA appends the language embedding to its prefix. The first-call features were identical across the 6 original-text episodes of each base task, and differed between the arms in all 60 pairs, so the 6 variants of a task start from the same scene and the arms differ only through the text (10 of 10 tasks).
 
-**What it means for E1 and E2.** The Language family is about 30% of the LIBERO-10 loop pool and fails about 98% of the time here, so E2's adversary can win by picking the family alone and has almost nothing to learn inside it. For E1 it adds failures with almost no successes to compare them with.
+**What it means for E1 and E2.** The Language family is about 30% of the LIBERO-10 loop pool and failed 59 of 60 times here (defective ids excluded), so E2's adversary can win by picking the family alone and has almost nothing to learn inside it. For E1 it adds failures with almost no successes to compare them with.
 
-**Proving run.** `N=10` (`n10_ss1_es1000`): 0/10 reworded, 5/10 original. A pipeline check, not pooled with the run above: it uses the same seeds and shares ids with it.
+**Proving run.** `N=10` (`n10_ss1_es1000`): 0/10 reworded (0% to 27.8%), 5/10 original (23.7% to 76.3%). A pipeline check, not pooled with the run above: it uses the same seeds and shares ids with it.
 
 ## 2026-12-23: code change for T2, the original instruction for Language variants
 

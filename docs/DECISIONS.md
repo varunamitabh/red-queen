@@ -87,7 +87,7 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Why:** today the threshold is fitted and scored on the same episodes, so the false-alarm count is bounded by construction (P14). The family baseline is there because Language fails almost always, so a score could look good by recognising the family.
 - **Limits:** the conformal guarantee needs exchangeable episodes, which unseen tasks are not, so the false-alarm rate is measured, not guaranteed. A task with no successes gives no false-alarm estimate, and the table says so. A threshold at 10% needs at least 9 calibration successes.
 - **Affects:** the meaning of E1's alarm numbers (`!! BREAKS COMPARABILITY` when implemented). The AUROCs of the current untrained scores use no threshold and do not change.
-- **Implemented in:** `rq-t4-e1-rerun` T4/4.2 (`deba101`), without lead time (PLAN T4, "Not in T4"); the family baseline and within-family AUROC follow in T4/4.3.
+- **Implemented in:** `rq-t4-e1-rerun` T4/4.2 (`deba101`), without lead time (PLAN T4, "Not in T4"); the family baseline and within-family AUROC in T4/4.3 (`af9d617`).
 
 **D-11 — E1's verdict compares episodes within the same perturbation family and base task** (2026-12-24, user; settles PROGRESS U7; fixed before any E1 data)
 
@@ -96,4 +96,4 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Why:** only 6 of the 10 base tasks succeeded in T1 and T3, the same 6. In simulation, a score with no failure signal that recognises the other four passed the first rule 18% of the time (41% if it recognises them strongly) and this one about 1%. With so few contributing tasks, the resampled interval is also too narrow (4% to 6% false passes where 0.8% was intended). Power at AUROC 0.6 is 57%, and at 0.7 above 99%. One-off simulation, not committed: task rates guessed from T1 and T3 success counts, normal scores, no time matching, and a normal approximation of the permutation test.
 - **Limits:** a pass covers only tasks the policy sometimes solves. The test asks whether the score separates outcomes in these tasks, not whether it would in a new task; the held-out alarm of D-10 speaks to that.
 - **Affects:** E1's verdict only. No earlier number uses it.
-- **Implemented in:** not yet; PLAN T4, step 4.3.
+- **Implemented in:** `rq-t4-e1-rerun` T4/4.3 (`af9d617`).

@@ -227,7 +227,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Result impact: `!! BREAKS COMPARABILITY` for E1's alarm numbers. No earlier E1 number is in use.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **4.3 The analysis reports the headline, the baselines and the verdict.**
+- [x] **4.3 The analysis reports the headline, the baselines and the verdict.**
   - Per score: the headline, and its two-sided p from a permutation test that shuffles outcomes within each family-and-task stratum (20,000 shuffles, fixed seed, p = (1 + count) / (1 + shuffles)). A 95% interval that resamples tasks is printed as a description only. Also printed: the strata and pairs used, the tasks that contribute none, and the AUROC within each family with its `n`. Naive and time-matched AUROC stay, and AUPRC is added beside the failure rate, which is what a random score gets.
   - **Matched time:** the latest of steps 50, 100, 150, 200 and 300 at which at least 90% of the valid successes are still running. It depends only on episode lengths, never on scores. The other steps are printed as secondary.
   - Baselines: timestep; perturbation family (each family's failure rate in this same log, which flatters the baseline); action norm (DESIGN E1). The verdict covers only the three scores.

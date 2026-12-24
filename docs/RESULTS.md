@@ -2,6 +2,12 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-24: code change for T4, E1 is judged within perturbation family and base task (D-11)
+
+!! BREAKS COMPARABILITY: E1's headline is from now on the time-matched AUROC within each family and base task, averaged by success-failure pairs. It is not comparable with the naive or pooled time-matched AUROC that stood for E1 before, which `analyze_monitor.py` still prints and computes as before. No earlier E1 number is in use.
+
+`analyze_monitor.py` adds the headline with a permutation p and, for the three scores, the verdict of PLAN T4 4.4; AUPRC; a family baseline (in-sample, so flattering) and an action-norm baseline (L2 norm of the executed action, higher = failure). A log with one outcome only no longer exits with an error. The held-out alarm's numbers do not change. Checked on the laptop only, on hand-made logs; no real log has been through it.
+
 ## 2026-12-24: code change for T4, the log records how long the policy takes to act
 
 !! BREAKS LOG FORMAT: every hooked run from now on (rollout, T1, T2 and E2 jobs) writes a `think_s` array of shape (T,) in each episode's `.npz`, and `control_freq` and `gpu` on each `episodes.jsonl` row. Older logs stay readable: `check_logs.py` asks only E1 rows for the three, and no E1 log was written before them. No earlier number changes meaning.

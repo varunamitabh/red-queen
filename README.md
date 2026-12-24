@@ -143,7 +143,7 @@ To analyse a finished run:
 ```bash
 python scripts/check_logs.py <run dir>          # are the logs complete?
 python scripts/summarize_rollouts.py <run dir>  # success by family and level
-python scripts/analyze_monitor.py <run dir>     # E1: monitor AUROC and held-out alarm vs the clock-only baseline
+python scripts/analyze_monitor.py <run dir>     # E1: headline AUROC and verdict, baselines, held-out alarm
 python scripts/analyze_time.py <run dir>        # E1: stalled failures, warning before step 350, elapsed time
 python scripts/analyze_search.py <search dir>  # E2: adversary lift over uniform sampling
 ```

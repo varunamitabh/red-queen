@@ -56,15 +56,12 @@ def episode_auroc(episode_scores: list[np.ndarray], failed: np.ndarray) -> float
     return auroc(final, failed)
 
 
-def time_matched_auroc(episode_scores: list[np.ndarray], failed: np.ndarray, t: int) -> float:
-    """Controlled metric: AUROC at step t among episodes still running at step t.
+def values_at(episode_scores: list[np.ndarray], t: int) -> tuple[np.ndarray, np.ndarray]:
+    """(which episodes are still running at step t, the running maximum through t of each of those).
 
-    Every episode compared has seen exactly t+1 steps, so elapsed time carries no
+    Time matching: every episode compared has seen exactly t+1 steps, so elapsed time carries no
     information and the timestep baseline scores 0.5 by construction.
     """
-    failed = np.asarray(failed, dtype=bool)
-    alive = [i for i, s in enumerate(episode_scores) if len(s) > t]
-    if not alive:
-        return float("nan")
-    at_t = np.array([running_max(episode_scores[i][: t + 1])[-1] for i in alive])
-    return auroc(at_t, failed[alive])
+    alive = np.array([len(s) > t for s in episode_scores], dtype=bool)
+    at_t = [running_max(s[: t + 1])[-1] for s in episode_scores if len(s) > t]
+    return alive, np.array(at_t, dtype=float)

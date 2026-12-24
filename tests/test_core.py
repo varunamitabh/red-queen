@@ -69,7 +69,8 @@ def test_timestep_cheat_is_exposed_by_time_matching():
         failed.append(fail)
     failed = np.array(failed)
     assert monitor.episode_auroc(eps, failed) == 1.0  # looks perfect on the naive metric
-    assert monitor.time_matched_auroc(eps, failed, t=20) == 0.5  # worthless once time is matched
+    alive, at_20 = monitor.values_at(eps, 20)
+    assert alive.all() and stats.auroc(at_20, failed) == 0.5  # worthless once time is matched
 
 
 def test_conformal_false_alarm_rate():
@@ -285,7 +286,7 @@ def test_timestep_baseline_looks_perfect_naively_and_chance_time_matched():
     """The anti-gaming guarantee: a clock-only detector must not survive time matching."""
     import numpy as np
 
-    from redqueen.monitor import running_max, time_matched_auroc, timestep_baseline
+    from redqueen.monitor import running_max, timestep_baseline, values_at
     from redqueen.stats import auroc
 
     horizon = 520
@@ -294,8 +295,9 @@ def test_timestep_baseline_looks_perfect_naively_and_chance_time_matched():
     failed = np.array([True] * 12 + [False] * 8)
     series = [timestep_baseline(n, horizon) for n in lengths]
     assert auroc(np.array([running_max(s)[-1] for s in series]), failed) == 1.0
-    assert time_matched_auroc(series, failed, 50) == 0.5
-    assert time_matched_auroc(series, failed, 100) == 0.5
+    for t in (50, 100):
+        alive, values = values_at(series, t)
+        assert alive.all() and auroc(values, failed) == 0.5
 
 
 def test_sealed_tiers_are_unreachable_from_the_split_loader():

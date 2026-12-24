@@ -27,6 +27,14 @@ def _expand(per_call: np.ndarray, chunk_step: np.ndarray, n_steps: int) -> np.nd
     return out
 
 
+def action_norm(actions: np.ndarray) -> np.ndarray:
+    """DESIGN E1's action-norm baseline: the L2 norm of the action sent to the simulator, per step.
+
+    actions is (T, action dim), the policy's own outputs as executed. Step t reads only step t's action.
+    """
+    return np.linalg.norm(np.asarray(actions, dtype=float), axis=1)
+
+
 def episode_scores(npz, executed_per_call: int | None = None) -> dict[str, np.ndarray]:
     """Step-resolution score series for one episode, keyed by score name."""
     chunks = np.asarray(npz["chunks"], dtype=np.float32)

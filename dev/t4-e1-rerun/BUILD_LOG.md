@@ -480,3 +480,381 @@ Decisions for later steps:
 - CLUSTER CHECK: the "came later" count is "at least 4", since a restarted hold can make stable_step later than
   first_success_step + 9; a one-liner in part 1 prints both. Part 2 counts 16 rows per run, not 16 valid
   episodes. Parts 1 and 2 replayed on synthetic logs (a restarted hold, an invalid row, K=4 and K=1 runs).
+
+## Step 4.3: the analysis reports the headline, the baselines and the verdict (the last build step)
+
+Base: b10ded2. Import check: redqueen resolves to the worktree. Suite before changes: 439 passed, 52 s. Docs read
+from the main checkout (D-10, D-11, PLAN T4 as changed on 2026-12-24).
+
+### Micro-plan
+
+Files:
+- `redqueen/stats.py`: `midranks` (factored out of `auroc`), `average_precision`, `stratum_counts`,
+  `stratified_auroc`, `stratified_permutation_p`; `task_bootstrap_ci` reused for the headline's interval.
+- `redqueen/monitor.py`: `values_at` (the time-matched convention, now used by `time_matched_auroc` and the script).
+- `redqueen/scores.py`: `action_norm`.
+- `scripts/analyze_monitor.py`: baselines, AUPRC, headline, matched time, verdict; one-outcome logs no longer exit.
+  `analyze_time.py` imports from it; its imports are unchanged.
+- Tests `tests/test_t4_headline.py`; IMPLEMENTATION, RESULTS, README. No job script calls the analysis.
+
+Invariants and patterns: I3 (invalid counted), I4/P5 (timestep baseline exactly 0.5; matched time), I8 (n and
+Wilson on the failure rate), P2 (undefined shown as "--"), P8 (no valid episode and non-finite actions stop),
+P10 (action norm reads actions only), P14 (family baseline is in-sample and says so), P15.
+
+Edge cases: stratum or family with one outcome; no stratum with pairs; zero successes; zero failures; no matched
+time; a bootstrap draw without pairs; ties; 90% boundary; 596/597, 59/60, 5/6, p at the threshold.
+
+Worked examples (0-based steps): a 151-step episode runs at t=150, a 150-step one does not. Score at t=50 is the
+maximum over steps 0..50. Failures 3, 5 against successes 1, 4 in one stratum: 3 concordant of 4; adding 0.5 of 1
+and 1 of 3 from two more strata gives 4.5 of 8 = 0.5625 (not the unweighted mean 0.528). p floor: 1/20001;
+p < 0.05/3 means at most 332 shuffles as extreme.
+
+Impact (§7): BREAKS COMPARABILITY (E1's headline is a new quantity; old AUROC columns unchanged). No log-format
+change.
+
+### Record
+
+Tests first (`tests/test_t4_headline.py`): the first run failed on an import error only, so empty stubs were added
+and it was run again: 30 of 30 failed on behaviour (`assert ... == {'x': (3.0, 4), ...}` against `{}`; "AUROC needs
+both failures and successes" on the one-outcome logs; missing headline lines). Stubs removed before implementing.
+Two fixture faults found then and fixed by hand (calls further apart than the chunk horizon; a scenario name not in
+the registry). Added after the code, each shown by a mutant: the task-interval assertion, the step-t convention
+test, the no-valid-episode stop, and the "failures do not count" matched-time case (strengthened).
+
+Verify: import check -> worktree; `pytest -q` 471 passed in 52 to 65 s on a loaded laptop (the new file takes 1.8 s; without it 52 to 66 s); ruff gate and
+py_compile clean; no shell or job script changed. On a synthetic 663-episode log (50-step chunks, 960 features) the
+whole analysis takes 5.4 s on the laptop; on it the old AUROC rows and the whole alarm section are identical to
+what the base commit's script prints.
+
+Mutants (scratch copy, `test_t4_headline.py`), 34, all caught in the end: earliest matched step; len >= t; 80%;
+failures counted for matched time; final running max; step t left out (survived at first; test added); ended
+episodes kept; strata family only, task only; unweighted mean; p shuffled across strata, without +1, one-sided,
+strictly more extreme; ties not averaged; alpha 0.05; p <= alpha; sign ignored; 597 refused; 60 refused; 6 tasks
+not asked; gates swapped; success tasks = all tasks; contributing = all tasks; missing matched time ignored;
+baselines judged; interval over strata; family baseline = success rate; action norm = max abs; AUPRC ties split,
+successes positive; no stop without a valid episode; failure rate counts successes; non-finite actions accepted.
+
+Files: redqueen/stats.py, redqueen/monitor.py, redqueen/scores.py, scripts/analyze_monitor.py,
+tests/test_t4_headline.py (new), tests/test_t0_analyze_monitor.py (the golden table ignores the two added baseline
+rows), README.md, docs/IMPLEMENTATION.md, docs/RESULTS.md, this log.
+
+Decisions a reviewer should know:
+- Action norm: L2 norm of all action values as executed (the `actions` array), per step, higher = failure, running
+  maximum like every score. Not the chunks (normalised space, K samples), not the translation part only.
+- The family and action-norm baselines are in the AUROC, AUPRC and headline tables, not in the held-out alarm
+  (a family rate fitted on the judged log would be in-sample there).
+- A log with no valid episode still stops (bad input). Every other one-outcome or small log exits 0.
+- `--at` sets only the AUROC and AUPRC columns; the matched time comes from the fixed five steps.
+- Columns with fewer than 4 running episodes read "--" in AUPRC as in AUROC (the existing AUROC rule).
+- Replay: the job fake's chunks have horizon 3 with calls every 3 steps, so the monitor scores raise on its logs
+  (the base script too). The replay padded them to 50 before the analysis commands; nothing else was changed.
+
+### CLUSTER CHECK T4/4.4 (one block; supersedes the T4/4.1, T4/4.5 and T4/4.6 blocks above)
+
+A is closed: PASS 2026-12-24, run by the user on b10ded2. Do not rerun it. Run B, then C. Do not submit C until B passes.
+Every part is pasted from the root of your red-queen clone on the cluster with `RQ_ROOT` set, in bash. Before anything, once the branch has been pushed with 4.3 on it:
+
+```
+git fetch origin
+git switch rq-t4-e1-rerun && git pull --ff-only
+git log --oneline -1
+git status --porcelain --untracked-files=no
+grep -c "def print_verdict" scripts/analyze_monitor.py
+```
+PASS IF: the log line is the T4/4.3 commit or a later one, `git status` prints nothing and grep prints 1.
+
+T4/4.5 part 0 (where LeRobot keeps the control frequency) is closed: PASS 2026-12-24 (PROGRESS). Not repeated.
+
+```
+CLUSTER CHECK T4/4.4 A (login node, no GPU, no new rollouts; was T4/4.6 parts 0 and 1)
+STATUS: PASS 2026-12-24 (run by the user on b10ded2). Kept for the record; do not rerun.
+PURPOSE: the first three action values are the arm's relative translation command; analyze_time.py reads real logs
+  and reproduces on T1 and T3 what PLAN 4.6 says about them.
+COMMAND:
+
+# A0: the action layout (reads installed source)
+source scripts/hpc/env.sh
+L=$(python -c "import importlib.util as u; print(u.find_spec('lerobot').submodule_search_locations[0])")
+grep -rnE "control_mode|use_delta|OffScreenRenderEnv\(" --include='libero*.py' "$L"
+grep -n "controller" $RQ_SRC/LIBERO-plus/libero/libero/envs/env_wrapper.py
+
+# A1: the finished T1 and T3 logs. The second command reads episodes.jsonl itself: one "later" line per valid
+# success that became stable at step 350 or after.
+for d in hook_check/t1_n100/hooked search/t3_full/uniform search/t3_full/adversary; do
+  echo "== $d"; python scripts/analyze_time.py $RQ_OUT/$d
+  python -c 'import json,sys,pathlib; [print("later", r["task_index"], "first_success_step", r["first_success_step"], "stable_step", r["stable_step"]) for p in pathlib.Path(sys.argv[1]).rglob("episodes.jsonl") for r in map(json.loads, p.read_text().splitlines()) if r["valid"] and r["success"] and r["stable_step"] >= 350]' $RQ_OUT/$d
+done
+
+RUN LENGTH: seconds to a few minutes (numpy only).
+PASS IF:
+  - A0: the controller is OSC_POSE and LeRobot's LiberoEnv uses relative (delta) control, so that the first three of
+    the seven values are a translation command and not a target position;
+  - A1: T1 prints "100 valid episodes: 82 failed, 18 succeeded"; the two T3 arms' valid episodes add to 400 and
+    their successes to 48; each directory has as many "later" lines as its "successes that came later" count;
+    those counts add to at least 4 of 66, with exactly 4 "later" lines at first_success_step 350 or after (PLAN's
+    62 of 66 by step 350 is by first_success_step) and every other "later" line having
+    stable_step - first_success_step > 9 (its hold restarted); every "successes with such a stretch" is 0; all
+    three say "Elapsed time: REFUSED" with every valid episode lacking.
+FAIL IF: absolute control or another controller (then the stalled rule does not mean what it says); the script
+  stops on a T1 or T3 log; fewer than 4 successes came later, or one with first_success_step before 350 has
+  stable_step - first_success_step of 9 or less; another count differs; or a time table appears for T1 or T3.
+PASTE BACK: A0's lines and everything A1 prints, the "later" lines included.
+```
+
+```
+CLUSTER CHECK T4/4.4 B (the proving run)
+PURPOSE: on the real stack, the job runs disjoint, recorded sets of scenarios with --seed=1000, logs features,
+  think times, the real control frequency and the GPU, refuses to reuse a shard directory, and every analysis
+  reads the result. The same 16 ids run with K=4 and with K=1, 2 shards each.
+COMMAND:
+
+# B1: submit. Add your --account and --partition to FLAGS. Note the two job ids it prints.
+source scripts/hpc/env.sh
+FLAGS="--gpus=1"
+git rev-parse HEAD
+A=$(sbatch --parsable $FLAGS --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,NSHARDS=2,N=16,TAG=e1_prove scripts/hpc/rollout.sbatch)
+B=$(sbatch --parsable $FLAGS --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,NSHARDS=2,N=16,K=1,TAG=e1_prove_k1 scripts/hpc/rollout.sbatch)
+echo "A=$A B=$B"
+
+# B2: when all four tasks have finished (in a new shell: source env.sh and set A, B and FLAGS again)
+grep -E "^shard:|^variants in this shard:|^commit:|^uncommitted|^excluded |^checked |^OK|no control frequency|FAILED|Traceback" slurm-rq-roll-${A}_*.out slurm-rq-roll-${B}_*.out
+python scripts/check_logs.py $RQ_OUT/rollouts/e1_prove | sed -n '/^checked /,$p'
+python scripts/check_logs.py $RQ_OUT/rollouts/e1_prove_k1 | sed -n '/^checked /,$p'
+grep -n "seed" $RQ_OUT/rollouts/e1_prove/shard0/eval.log | grep -v "red-queen logging" | head -5
+python - $RQ_OUT/rollouts <<'EOF'
+import glob, json, sys
+import numpy as np
+drawn = {}
+for tag in ('e1_prove', 'e1_prove_k1'):
+    call, between, rest, over, hz, gpu, ids, k, marks = [], [], [], 0, set(), set(), [], set(), set()
+    for i in (0, 1):
+        d = f'{sys.argv[1]}/{tag}/shard{i}'
+        rows = [json.loads(line) for line in open(d + '/episodes.jsonl')]
+        listed = json.load(open(d + '/ids.json'))
+        print(tag, 'shard', i, 'ids', len(listed), 'rows match ids.json:',
+              sorted(r['task_index'] for r in rows) == sorted(listed))
+        for r in rows:
+            z = np.load(d + '/' + r['file'])
+            t = z['think_s']
+            at = np.isin(np.arange(len(t)), z['chunk_step'])
+            call += list(t[at])
+            between += list(t[~at])
+            rest.append((r['wall_s'] - t.sum()) / len(t))
+            over += int(t.sum() > r['wall_s'] + 0.01)
+            hz.add(r['control_freq'])
+            gpu.add(r['gpu'])
+            ids.append(r['task_index'])
+            k.add(r['k_samples'])
+            marks.add((r['experiment'], r['eval_seed']))
+    drawn[tag] = sorted(ids)
+    print(tag, 'K', k, 'marks', marks, 'episodes', len(ids), 'unique', len(set(ids)),
+          'defective', sorted(set(ids) & {1400, 1291}))
+    print('  control_freq', hz, 'gpu', gpu)
+    print('  median think_s: call steps %.3f (n=%d), steps between %.4f (n=%d)'
+          % (np.median(call), len(call), np.median(between), len(between)))
+    print('  median (wall_s - sum think_s) per step %.4f; episodes with sum think_s above wall_s: %d'
+          % (np.median(rest), over))
+print('same ids in both runs:', drawn['e1_prove'] == drawn['e1_prove_k1'])
+EOF
+python scripts/analyze_monitor.py $RQ_OUT/rollouts/e1_prove; echo "analyze_monitor exit $?"
+python scripts/analyze_monitor.py $RQ_OUT/rollouts/e1_prove_k1; echo "analyze_monitor K=1 exit $?"
+python scripts/analyze_time.py $RQ_OUT/rollouts/e1_prove; echo "analyze_time exit $?"
+python scripts/analyze_time.py $RQ_OUT/rollouts/e1_prove_k1; echo "analyze_time K=1 exit $?"
+
+# B3: resubmit shard 1 of e1_prove with the same settings (it should stop within seconds, before loading the model)
+(cd $RQ_OUT/rollouts/e1_prove && find shard1 -type f -exec sha256sum {} + | sort -k2) > $RQ_OUT/e1_prove_shard1.sha256
+R=$(sbatch --parsable $FLAGS --array=1 --export=ALL,RQ_ROOT=$RQ_ROOT,NSHARDS=2,N=16,TAG=e1_prove scripts/hpc/rollout.sbatch)
+echo "R=$R"
+
+# B4: when that job has ended
+cat slurm-rq-roll-${R}_1.out
+(cd $RQ_OUT/rollouts/e1_prove && find shard1 -type f -exec sha256sum {} + | sort -k2) | diff - $RQ_OUT/e1_prove_shard1.sha256
+ls $RQ_OUT/rollouts/e1_prove
+
+RUN LENGTH: 32 episodes in 4 array tasks of 8; about 5 min per task plus loading (about 31 s per episode, from
+  earlier runs). Analysis: seconds.
+PASS IF:
+  - B2's grep shows, for each of the 4 slurm outputs: "shard: <i> of 2" for its shard, "variants in this shard: 8",
+    a "commit:" equal to B1's git rev-parse, "uncommitted changes to tracked files: none", four "excluded
+    libero_10/" lines (the 1292 and the 1401 line twice each: the job draws the ids, then the table) and
+    "checked 8 of 8 episodes in 1 episodes.jsonl"; the K=4 ones show "OK: logs carry chunks, features and state",
+    the K=1 ones "OK: logs are complete, but 8 of 8 episodes are K=1 and unusable for the monitor";
+  - check_logs on each TAG: "checked 16 of 16 episodes in 2 episodes.jsonl" and "eval_seed in
+    shard0/episodes.jsonl: 1000 8" and the same for shard1; e1_prove ends "OK: logs carry chunks, features and
+    state", e1_prove_k1 "OK: logs are complete, but 16 of 16 episodes are K=1 and unusable for the monitor";
+  - the seed grep shows LeRobot's own configuration with a top-level seed of 1000. That lerobot-eval prints it is
+    UNVERIFIED. If it prints nothing, say so: the seed is then shown only to have been passed;
+  - the Python check: each shard "ids 8 rows match ids.json: True"; "K {4}" for e1_prove and "K {1}" for
+    e1_prove_k1; marks {('E1', 1000)}; "episodes 16 unique 16 defective []"; control_freq {20.0}; gpu the job's GPU
+    model, not 'cpu'; "same ids in both runs: True";
+  - median think_s on call steps: K=1 from 0.05 to 1.0 s; K=4 from 0.05 to 2.0 s and at least 0.8 of K=1's;
+  - median think_s on the steps between calls: under a quarter of that run's call-step median, and under 0.1 s (if
+    only this absolute limit fails, that is time in LeRobot's loop such as video rendering, not a misplaced clock:
+    say so and go on);
+  - no episode with sum think_s above wall_s, and median (wall_s - sum think_s) per step above 0;
+  - analyze_monitor on e1_prove exits 0 without a traceback: "N valid episodes" plus "invalid episodes, excluded:
+    M" with N + M = 16 (invalid ones with reasons), the AUROC and AUPRC tables, "Headline (D-11)", the held-out
+    alarm, and under VERDICT "pipeline check, not a verdict: N valid episodes, fewer than 597". "--", "none: no
+    valid success" and "not judged" are normal here. It did not stop on "does not match the registry" (the logged
+    task_name converts to the registry's base task);
+  - if it has a headline table: timestep and family read 0.500 with p 1.00000 wherever they are not "--";
+  - analyze_monitor on e1_prove_k1 refuses with "need (calls, K >= 2, horizon, action dim)" and exit 1;
+  - both analyze_time runs exit 0 with 16 rows in all (valid plus invalid); e1_prove shows "K=4, 20 Hz" (one block
+    per GPU model), e1_prove_k1 "K=1, 20 Hz" and "No warning time: ... K=1"; where there is a success, its time on
+    policy calls is about its number of calls (stable step / 10, rounded up) times the Python check's median call
+    think_s (within a factor of 1.5);
+  - B4: the resubmitted job's output says ".../e1_prove/shard1 exists: ...", diff prints nothing and ls prints only
+    shard0 and shard1.
+FAIL IF: a job stops with "no control frequency" or any check_logs FAILED; any count differs; the ids of the two
+  shards overlap or hold 1400 or 1291; a row lacks the seed or features; LeRobot runs with another seed; the
+  frequency is not 20 or gpu is 'cpu'; a median is outside its range (a between-calls median as large as the
+  call-step one means the clock is read in the wrong place or the policy is called every step); any episode has
+  more think time than wall time; an analysis ends in a traceback or prints "nan"; or the resubmitted job starts a
+  rollout, changes shard1 or creates a directory.
+PASTE BACK: B1's commit and job ids, everything B2 and B4 print.
+```
+
+```
+CLUSTER CHECK T4/4.4 C (the full run)
+PURPOSE: the E1 result: all 663 scenarios, K=4, in 2 shards, judged by the rule of PLAN T4 4.4.
+COMMAND:
+
+# C1: submit. Add your --account and --partition to FLAGS. Note the job id it prints.
+source scripts/hpc/env.sh
+FLAGS="--gpus=1"
+git rev-parse HEAD
+F=$(sbatch --parsable $FLAGS --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,NSHARDS=2,N=all,TAG=e1_full scripts/hpc/rollout.sbatch)
+echo "F=$F"
+
+# C2: when both tasks have finished (in a new shell: source env.sh and set F again)
+grep -E "^shard:|^variants in this shard:|^commit:|^uncommitted|^excluded |^checked |^OK|FAILED|Traceback" slurm-rq-roll-${F}_*.out
+python scripts/check_logs.py $RQ_OUT/rollouts/e1_full | sed -n '/^checked /,$p'
+python scripts/analyze_monitor.py $RQ_OUT/rollouts/e1_full > $RQ_OUT/e1_full_monitor.txt; echo "analyze_monitor exit $?"
+cat $RQ_OUT/e1_full_monitor.txt
+python scripts/analyze_time.py $RQ_OUT/rollouts/e1_full > $RQ_OUT/e1_full_time.txt; echo "analyze_time exit $?"
+cat $RQ_OUT/e1_full_time.txt
+
+RUN LENGTH: 663 episodes; about 2.9 h per shard plus loading (PLAN 4.4, 12 h limit). Analysis: about a minute.
+PASS IF (the run is sound; what the VERDICT says is the result, whatever it is):
+  - the two slurm outputs show 332 and 331 variants, B1's kind of "commit:" line equal to C1's git rev-parse, "none"
+    uncommitted changes and four "excluded libero_10/" lines each;
+  - check_logs: "checked 663 of 663 episodes in 2 episodes.jsonl", both shards "1000" for eval_seed, one
+    control_freq of 20 and "OK: logs carry chunks, features and state";
+  - both analyses exit 0; analyze_monitor's valid and invalid counts add to 663;
+  - in the headline table, timestep and family read 0.500 with p 1.00000, and time-matched AUROC of timestep is
+    0.500 at every step shown, in both cases wherever not "--";
+  - the VERDICT block follows the counts above it: fewer than 597 valid gives "pipeline check"; else fewer than 60
+    successes or fewer than 6 tasks with one gives "too few to judge"; else one line per score (or, if no step
+    qualifies as matched time, "no verdict" and why).
+EXPECTED (not a pass condition): the matched time is step 150. This assumes that E1's successes end when T1's and
+  T3's did (step 162 or later), with more than a tenth of them ended by step 200. Another step is not a failure of
+  the run: paste it.
+FAIL IF: an analysis ends in a traceback, prints "nan" or stops on a row or a file; counts do not add up; a
+  baseline named above reads a number other than 0.500; or check_logs reports a problem that is not a crashed episode.
+  A shard that stopped (a simulator crash ends it) keeps its finished episodes: paste its output and do not
+  resubmit into e1_full before we have looked. With 597 or more valid episodes the run is still judged.
+PASTE BACK: C1's commit and job id and everything C2 prints.
+```
+
+Replayed 2026-12-24 on the laptop: the three COMMAND blocks verbatim with bash against the job fakes (`sbatch` a
+shell function, `sha256sum` -> `shasum`, fake chunks padded to horizon 50). A: T1- and T3-like logs print the
+"later" lines and "Elapsed time: REFUSED". B: 8 + 8 ids per run, both K verdicts, "same ids in both runs: True",
+analyze_monitor exit 0 with "pipeline check", exit 1 on K=1, the resubmission refused, empty diff. C: 332 + 331,
+663 checked, both analyses exit 0, "no verdict" because the fake episodes are 12 steps long. The fetch/switch lines
+and the greps of installed source cannot be replayed.
+
+### Review retry (step 4.3)
+
+Two blockers and four nits; no computed number, threshold, gate or order changed.
+
+- Test added: `test_the_gates_count_every_success_and_the_verdict_counts_only_tasks_with_pairs` (663 episodes, 62
+  successes in 6 tasks, 6 ending at step 100; matched time 150 with 56 running; 4 contributing tasks: task 5 has no
+  failure, task 4 has no success running). Written after the code. In a scratch copy, three mutants survive the old
+  file and are caught now: the gate counts only successes still running; the gate's tasks are the tasks with pairs
+  (whenever a matched time exists); the verdict's contributing tasks are the tasks with a success.
+- `monitor.time_matched_auroc` deleted (the script had been its only caller). The two clock-leak tests in
+  `test_core.py` now call `values_at` + `auroc`, what the script runs; IMPLEMENTATION updated. Mutants caught:
+  `values_at` not cut at t (both core tests); the script's table reading the final maximum (the golden table).
+  `monitor.episode_auroc` has no non-test caller either, but had none at b10ded2; left alone.
+- CLUSTER CHECK: A marked PASS (user, b10ded2); C's baselines "wherever not --"; C's step 150 moved from PASS IF to
+  EXPECTED.
+- Suite speed: both slow T4 tests left as they are. Their time is mostly one torch import per fake job (the
+  `run_eval.py` subprocess). Running the two shards side by side would no longer test a shard that starts after the
+  other has finished, and dropping a step of either job would lose coverage.
+
+Verify: import check -> worktree; `pytest -q` 472 passed, 54 s at load average 4 to 6 (69 s at 11); ruff gate and
+py_compile clean. `analyze_monitor.py` and `analyze_time.py` print byte-identical output before and after this
+retry on a synthetic 663-episode log (661 valid, full verdict).
+
+### Third try (step 4.3, the user said yes): every input of the verdict is pinned
+
+One BLOCKER: with `head["scores"]` taking the family-only value in place of the headline, all 472 tests passed.
+Tests and docs only; `scripts/` and `redqueen/` are byte-identical to what the second review saw (diff hash and
+per-file hashes compared before and after).
+
+- New test `test_each_verdict_line_reports_its_own_score_and_its_own_counts` (E below). It runs `main()` on episodes
+  held in memory (only `load_run` and `tasks_and_families` replaced), so the call site of the verdict is covered too.
+  597 valid, 60 successes, 6 tasks with a success: all three gates at their edge. Valid at step 150: 551; successes
+  there: 54, in 5 tasks; tasks with pairs: 4; tasks running: 9 of 10; strata with pairs: 8.
+- One score per branch, family-only on the other side of 0.5 from the headline for all three. Expected headline by
+  pair counting in the test, expected p exact (rank-sum counting per stratum, convolved; checked once against
+  `exact_p`'s enumeration on 20 random draws): 0.00156, 0.00937, 0.02105, none at the shuffle floor, and the third
+  would pass as "predicts" if p were one-sided. Each verdict line's "headline X, p = Y" equals its table row.
+- `ok_steps=50` case: the whole no-matched-time sentence, with its success count (177) by hand. It was a survivor.
+- Written after the code, so each is shown by the mutants below. Added time: 0.4 s. IMPLEMENTATION "Tests" updated.
+
+Verify: import check -> worktree; `pytest -q` 473 passed in 55 to 58 s; ruff gate and py_compile clean on the test
+file; no shell or job script changed.
+
+Mutants (scratch copy, `test_t4_headline.py`): 45 run, 45 caught now, 13 of them survived the file as it was before
+this try. Tests: E = the new one; V = verdicts on 663; G = gates count every success; N = cannot be judged;
+H = hand-made log headline; S = small log pipeline check; P = proving run with nothing to compare; F = p against
+enumeration; M = matched time at 90%.
+
+| mutant | caught by | before this try |
+|---|---|---|
+| value=family-only (BLOCKER) | E | survived |
+| value=interval low | E | survived |
+| value=interval high | E | survived |
+| value=p | V E G | caught |
+| value=naive AUROC | E | survived |
+| value=pooled time-matched AUROC | E | survived |
+| value=next score's | V E G | caught |
+| value=action_norm row | V E G | caught |
+| value=step 100 | E | survived |
+| value=step 200 | V E G | caught |
+| headline strata=task only | E H | caught |
+| p=next score's | V E G | caught |
+| p=timestep row | V E G | caught |
+| p=interval low | V E G | caught |
+| p=interval high | V E G | caught |
+| p=step 100 | E | survived |
+| p=one-sided | E F H | caught |
+| p shuffled within family only | E H | caught |
+| p shuffled across everything | P E H | caught |
+| interval=next score's | E | survived |
+| interval=family-only value twice | E | survived |
+| interval high/low swapped | E | survived |
+| contributing=tasks with a success | E G | caught |
+| contributing=tasks with a success running | E G | caught |
+| contributing=all tasks | V E G | caught |
+| contributing=strata with pairs | V E G | caught |
+| total=tasks running at t | E | survived |
+| total=tasks with a success | V E G | caught |
+| contributing and total swapped | V E G | caught |
+| valid=running at matched time | E S | caught |
+| valid=failures | N V E S | caught |
+| successes=running at matched time | E G | caught |
+| successes=failures | N | caught |
+| success tasks=running at matched time | E G | caught |
+| success tasks=tasks with pairs | N E G | caught |
+| success tasks=all tasks | N | caught |
+| main passes families as tasks | E | survived |
+| main counts invalid as valid | P | caught |
+| matched time=earliest | V E M G | caught |
+| matched time=all episodes | P M | caught |
+| line=next score's numbers | V E G | caught |
+| results keyed in reverse order | V E G H | caught |
+| baseline judged instead of a score | V E G | caught |
+| no-verdict line counts all episodes as successes | N | survived |
+| no-verdict line reason replaced | N | caught |

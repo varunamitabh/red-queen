@@ -2,7 +2,8 @@
 
 Runs are written by the real EpisodeRecorder, so rows and arrays are what the script meets in practice.
 `GOLDEN_TABLE` is the AUROC part of the stdout of the script at 3946326 on these arrays; the complete-run test
-pins that it is printed unchanged. The alarm that followed it was replaced by the held-out one of D-10
+pins that it is printed unchanged, apart from the rows of the two baselines added since (PLAN T4/4.3,
+tests/test_t4_headline.py). The alarm that followed it was replaced by the held-out one of D-10
 (PLAN T4/4.2, tests/test_t4_alarm.py). Episodes carry real LIBERO-10 loop-pool scenarios, three of each of the
 ten base tasks, because the alarm matches every row to the registry.
 """
@@ -80,8 +81,11 @@ def test_complete_run_prints_the_same_table_as_before(tmp_path):
     write_run(tmp_path)
     r = run_script(tmp_path)
     assert r.returncode == 0, r.stderr
-    assert r.stdout.startswith(GOLDEN_TABLE + "\nHeld-out conformal alarm at alpha=0.1")
-    assert r.stdout.endswith("a first-alarm step is not a lead time.\n")
+    added = ("family  ", "action_norm  ")
+    old = "".join(ln for ln in r.stdout.splitlines(keepends=True) if not ln.startswith(added))
+    assert old.startswith(GOLDEN_TABLE + "\nAUPRC")
+    assert "\nHeld-out conformal alarm at alpha=0.1" in old
+    assert "a first-alarm step is not a lead time.\n" in old
 
 
 def test_one_missing_file_exits_nonzero_and_names_it_and_prints_no_table(tmp_path):

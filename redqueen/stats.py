@@ -20,9 +20,10 @@ def wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, flo
 def task_bootstrap_ci(hits: np.ndarray, n: np.ndarray, n_boot: int = 10000) -> tuple[float, float, int]:
     """95% percentile interval for the rate sum(hits) / sum(n) that resamples whole tasks, with seed 0.
 
-    hits[i] of the n[i] episodes of task i; a task may have none (n[i] = 0). A draw holding no episode has no
-    rate: it is left out of the percentiles and counted. Returns (low, high, draws left out). low and high
-    are nan with fewer than two tasks that have episodes, where every defined draw would give much the same.
+    hits[i] of the n[i] episodes (or success-failure pairs) of task i; a task may have none (n[i] = 0). A draw
+    holding none has no rate: it is left out of the percentiles and counted. Returns (low, high, draws left
+    out). low and high are nan with fewer than two tasks that have episodes, where every defined draw would
+    give much the same.
     """
     hits, n = np.asarray(hits, dtype=float), np.asarray(n, dtype=float)
     draws = np.random.default_rng(0).integers(0, len(n), size=(n_boot, len(n)))
@@ -62,11 +63,17 @@ def auroc(scores: np.ndarray, labels: np.ndarray) -> float:
 
     Returns nan when only one class is present.
     """
-    scores = np.asarray(scores, dtype=float)
     labels = np.asarray(labels, dtype=bool)
     n_pos, n_neg = int(labels.sum()), int((~labels).sum())
     if n_pos == 0 or n_neg == 0:
         return float("nan")
+    ranks = midranks(scores)
+    return float((ranks[labels].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
+
+
+def midranks(scores: np.ndarray) -> np.ndarray:
+    """1-based ranks in ascending order; tied scores share the average of their ranks."""
+    scores = np.asarray(scores, dtype=float)
     order = np.argsort(scores, kind="mergesort")
     sorted_scores = scores[order]
     ranks = np.empty(len(scores), dtype=float)
@@ -77,7 +84,80 @@ def auroc(scores: np.ndarray, labels: np.ndarray) -> float:
             j += 1
         ranks[order[i : j + 1]] = (i + j) / 2 + 1
         i = j + 1
-    return float((ranks[labels].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
+    return ranks
+
+
+def average_precision(scores: np.ndarray, labels: np.ndarray) -> float:
+    """Area under the precision-recall curve as average precision; label 1 = failure, the positive class.
+
+    Tied scores enter together, so a constant score gets the failure rate. Returns nan when only one class is
+    present.
+    """
+    scores = np.asarray(scores, dtype=float)
+    labels = np.asarray(labels, dtype=bool)
+    if labels.all() or not labels.any():
+        return float("nan")
+    order = np.argsort(-scores, kind="mergesort")
+    last = np.append(np.flatnonzero(np.diff(scores[order])), len(scores) - 1)  # last index of each tied group
+    hits = np.cumsum(labels[order])[last]
+    return float(np.sum(np.diff(hits, prepend=0) / hits[-1] * hits / (last + 1)))
+
+
+def stratum_counts(scores: np.ndarray, failed: np.ndarray, strata: np.ndarray) -> dict[str, tuple[float, int]]:
+    """{stratum: (concordant pairs, pairs)} for every stratum that holds both outcomes.
+
+    A pair is a failure and a success of one stratum. It is concordant if the failure scores higher, and half
+    concordant if the two tie.
+    """
+    scores, failed = np.asarray(scores, dtype=float), np.asarray(failed, dtype=bool)
+    counts = {}
+    for key in np.unique(strata):
+        member = strata == key
+        labels = failed[member]
+        n_fail, n_ok = int(labels.sum()), int((~labels).sum())
+        if n_fail and n_ok:
+            ranks = midranks(scores[member])
+            counts[key.item()] = (float(ranks[labels].sum() - n_fail * (n_fail + 1) / 2), n_fail * n_ok)
+    return counts
+
+
+def stratified_auroc(scores: np.ndarray, failed: np.ndarray, strata: np.ndarray) -> float:
+    """AUROC within each stratum, averaged over strata by their success-failure pairs. nan without any pair."""
+    counts = stratum_counts(scores, failed, strata).values()
+    pairs = sum(n for _, n in counts)
+    return sum(c for c, _ in counts) / pairs if pairs else float("nan")
+
+
+def stratified_permutation_p(scores: np.ndarray, failed: np.ndarray, strata: np.ndarray, n_perm: int,
+                             seed: int = 0) -> np.ndarray:
+    """Two-sided p of stratified_auroc about 0.5, from outcomes shuffled within strata only.
+
+    scores is (n_scores, n_episodes); every score is judged on the same shuffles. p = (1 + shuffles at least as
+    far from 0.5 as the observed value) / (1 + n_perm). nan for every score if no stratum holds both outcomes.
+    """
+    scores, failed = np.atleast_2d(np.asarray(scores, dtype=float)), np.asarray(failed, dtype=bool)
+    rng = np.random.default_rng(seed)
+    # Twice the concordant pairs, which is a whole number even with ties, so that "as far" is compared exactly.
+    observed = np.zeros(len(scores), dtype=np.int64)
+    shuffled = np.zeros((len(scores), n_perm), dtype=np.int64)
+    pairs = 0
+    for key in np.unique(strata):
+        member = strata == key
+        labels = failed[member]
+        n_fail, n_ok = int(labels.sum()), int((~labels).sum())
+        if not (n_fail and n_ok):
+            continue
+        ranks = np.array([np.rint(2 * midranks(s[member])).astype(np.int64) for s in scores])
+        # A shuffle only matters through which n_fail episodes of the stratum it calls failures.
+        picked = np.argpartition(rng.random((n_perm, len(labels))), n_fail - 1, axis=1)[:, :n_fail]
+        for j, rank in enumerate(ranks):
+            observed[j] += rank[labels].sum() - n_fail * (n_fail + 1)
+            shuffled[j] += rank[picked].sum(axis=1) - n_fail * (n_fail + 1)
+        pairs += n_fail * n_ok
+    if not pairs:
+        return np.full(len(scores), np.nan)
+    extreme = np.abs(shuffled - pairs) >= np.abs(observed - pairs)[:, None]
+    return (1 + extreme.sum(axis=1)) / (1 + n_perm)
 
 
 def bootstrap_lift_ci(

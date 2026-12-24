@@ -391,6 +391,9 @@ def _fake_libero_env(self_reset: bool, script):
     class Inner:  # stands in for LiberoEnv._env, the LIBERO/robosuite env
         def __init__(self):
             self.resets, self.steps, self.script = 0, 0, list(script)
+            # UNVERIFIED (CLUSTER CHECK T4/4.5): LIBERO's OffScreenRenderEnv keeps the robosuite env as `.env`,
+            # and robosuite stores `control_freq` on it.
+            self.env = types.SimpleNamespace(control_freq=20)
 
         def check_success(self):
             return self.script.pop(0) if self.script else False

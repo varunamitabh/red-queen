@@ -218,3 +218,141 @@ No CLUSTER CHECK of its own: the first real log goes through this in PLAN 4.4.
   boundary one only for the missing counts, so its lookup value is shown by the mutants). Mutants (scratch copy),
   5 run, 5 caught: no sort; lookup at task_index+1; at task_index-1; no not-judged field; its counts swapped.
 - Import check -> worktree; `pytest -q` 383 passed in 48 s; ruff gate and py_compile clean.
+
+## Step 4.5: the log records the time the policy takes to act (built before 4.3)
+
+Base: deba101. Import check: redqueen resolves to the worktree. Suite before changes: 383 passed, 48.7 s.
+
+### Micro-plan
+
+Files:
+- `redqueen/lerobot_hooks.py`: `step` reads a monotonic clock on entry and again right after the real step returns;
+  `reset` reads it as its last statement. New `_control_freq(env)` (attribute read only, raises) and `_gpu_name()`;
+  both values go into the episode meta.
+- `redqueen/recorder.py`: `add_step(..., think_s=None)`; array `think_s` (T,) float32 in the .npz. Nothing is filled
+  in for a missing value (check_logs then fails the E1 row).
+- `scripts/check_logs.py`: E1 rows need think_s of shape (T,), finite, >= 0, and control_freq and gpu. A row whose
+  k_samples is 1 and whose chunks hold 1 sample passes without spread or features, and is reported as unusable for
+  the monitor. K<2 with any other k_samples (or none) stays a failure.
+- No change to `analyze_monitor.py` (it already refuses K<2, tested in test_t4_alarm) or to any job script.
+- IMPLEMENTATION, RESULTS, tests (`tests/test_t4_think_time.py`; `control_freq` added to `_fake_libero_env`;
+  `write_episode` and `e1_run` give the new E1 fields).
+
+Clock attribution: think_s[t] = call of step t minus the last return. After a step the clock is read right after
+LiberoEnv's own step, so the hooks' per-step logging (state read, recorder) counts as think time of the next step
+(PLAN: "policy, logging and LeRobot's loop"). After a reset it is read at the end of the patched reset, so the reset,
+the write of the previous episode (inside `start`) and the hook's own reset work are not counted.
+
+Worked example: patched reset returns at 100.0; step 0 called at 100.25 -> think_s[0] = 0.25; the real step takes
+1000 s; the state read takes 0.125 s; the loop takes 0.5 s -> think_s[1] = 0.625.
+
+Invariants and patterns: I2/P3 (no added call on simulator or predicate), P1 (think_s missing fails E1), P8 (missing
+control frequency raises), P13 (attribute path `LiberoEnv._env.env.control_freq` is UNVERIFIED), I4 (no score reads
+time), I6 (rows gain control_freq, gpu). Edge cases: first step after reset, two episodes in one process, crashed
+step, K=1, older logs.
+
+Impact (§7): BREAKS LOG FORMAT (`think_s` array; `control_freq`, `gpu` row fields). No number changes meaning.
+No E1-marked log exists yet (4.4 has not run), so E1 rows need the fields without an old-format exemption.
+
+### CLUSTER CHECK T4/4.5 (run with 4.4's proving run, next to T4/4.1's block)
+
+```
+CLUSTER CHECK T4/4.5
+PURPOSE: the control frequency is where the hooks look for it and is the real one; think_s on the real stack is the
+  policy's time; the GPU is named; a K=1 run passes the job.
+COMMAND: from the repo root on the cluster, branch rq-t4-e1-rerun, RQ_ROOT set.
+
+# part 0: login node, NO GPU, before anything is submitted (reads installed source, imports nothing heavy)
+source scripts/hpc/env.sh
+L=$(python -c "import importlib.util as u; print(u.find_spec('lerobot').submodule_search_locations[0])")
+R=$(python -c "import importlib.util as u; print(u.find_spec('robosuite').submodule_search_locations[0])")
+grep -rnE "class LiberoEnv|self\._env = |OffScreenRenderEnv\(" --include='libero*.py' "$L"
+grep -nE "class ControlEnv|class OffScreenRenderEnv|self\.env = |control_freq" $RQ_SRC/LIBERO-plus/libero/libero/envs/env_wrapper.py
+grep -n "control_freq" "$R/environments/base.py"
+
+# part 1: the K=1 run, on the same 16 ids as T4/4.1's part 1 (which is the K=4 run, TAG=e1_prove)
+sbatch <flags> --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,NSHARDS=2,N=16,K=1,TAG=e1_prove_k1 scripts/hpc/rollout.sbatch
+
+# part 2: when the K=4 and K=1 jobs have finished
+source scripts/hpc/env.sh
+python scripts/check_logs.py $RQ_OUT/rollouts/e1_prove | sed -n '/^checked /,$p'
+python scripts/check_logs.py $RQ_OUT/rollouts/e1_prove_k1 | sed -n '/^checked /,$p'
+python -c "
+import glob, json, sys
+import numpy as np
+drawn = []
+for tag in ('e1_prove', 'e1_prove_k1'):
+    call, between, rest, over, hz, gpu, ids, k = [], [], [], 0, set(), set(), [], set()
+    for log in sorted(glob.glob(sys.argv[1] + '/' + tag + '/shard*/episodes.jsonl')):
+        for line in open(log):
+            r = json.loads(line)
+            z = np.load(log.replace('episodes.jsonl', r['file']))
+            t = z['think_s']
+            at = np.isin(np.arange(len(t)), z['chunk_step'])
+            call += list(t[at])
+            between += list(t[~at])
+            rest.append((r['wall_s'] - t.sum()) / len(t))
+            over += int(t.sum() > r['wall_s'] + 0.01)
+            hz.add(r['control_freq'])
+            gpu.add(r['gpu'])
+            ids.append(r['task_index'])
+            k.add(r['k_samples'])
+    drawn.append(sorted(ids))
+    print(tag, 'K', k, 'episodes', len(ids), 'control_freq', hz, 'gpu', gpu)
+    print('  median think_s: call steps %.3f (n=%d), steps between %.4f (n=%d)'
+          % (np.median(call), len(call), np.median(between), len(between)))
+    print('  median (wall_s - sum think_s) per step %.4f; episodes with sum think_s above wall_s: %d'
+          % (np.median(rest), over))
+print('same ids in both runs:', drawn[0] == drawn[1])
+" $RQ_OUT/rollouts
+
+RUN LENGTH: part 0 seconds; the K=1 run is 16 episodes, 2 shards, about 5 min per shard plus loading.
+PASS IF:
+  - part 0 shows the whole chain: LiberoEnv puts an OffScreenRenderEnv in self._env; OffScreenRenderEnv is a
+    ControlEnv, which builds self.env with a control_freq argument (note its default); robosuite's base.py stores
+    self.control_freq. If a link is missing, submit nothing and paste part 0: the path is wrong;
+  - both check_logs print "checked 16 of 16 episodes in 2 episodes.jsonl"; the K=4 one ends
+    "OK: logs carry chunks, features and state", the K=1 one "OK: logs are complete, but 16 of 16 episodes are K=1
+    and unusable for the monitor";
+  - the snippet: "K {4}" and "K {1}", "same ids in both runs: True", control_freq equal to the default seen in
+    env_wrapper.py (expected {20.0}), gpu the job's GPU model (not 'cpu');
+  - median think_s on call steps: K=1 from 0.05 to 1.0 s; K=4 from 0.05 to 2.0 s and at least 0.8 of K=1's;
+  - median think_s on the steps between calls: under 0.1 s and under a quarter of that run's call-step median;
+  - no episode with sum think_s above wall_s, and median (wall_s - sum think_s) per step above 0.
+FAIL IF: a job stops with "no control frequency" or any check_logs FAILED; the frequency differs from the source; gpu
+  is 'cpu'; a median is outside its range (a between-steps median as large as the call-step one means the clock is
+  read in the wrong place or the policy is called every step); or any episode has more think time than wall time.
+PASTE BACK: part 0's lines and everything part 2 prints.
+```
+`think_s` includes LeRobot's loop, video rendering there too if it renders (UNVERIFIED); the steps between calls show
+how large that part is. The first call of a process may include warm-up; the medians are not moved by it.
+
+### Record (step 4.5)
+
+Tests first (`tests/test_t4_think_time.py`, unchanged code): 27 failed, but 14 of them only because `write_episode`
+passed the new `think_s` argument. With the argument and then the array added to the recorder alone, 26 failed and 1
+passed (the older-log guard), all on behaviour: no `think_s` values, no `control_freq`/`gpu`, no raise, check_logs
+passing bad E1 logs, and the K=1 crash `ValueError: need (K>=2, H, D) sampled chunks`. The call-record test's first
+assertion already held on the unchanged hooks (it guards "no new call"). The test for untimed steps was written after
+the code, against the mutant that survived without it. `analyze_monitor.py` already refused K=1
+(`test_t4_alarm`, `({"k": 1}, "chunks")`); the new job test also runs it on a real K=1 log from the hooks.
+
+Verify: import check -> worktree; `pytest -q` 411 passed in 51 s; py_compile and the ruff gate clean; no shell or
+job script changed. CLUSTER CHECK part 2 replayed verbatim against the fakes (K=4 and K=1, 16 ids each): runs,
+"same ids in both runs: True"; its medians mean nothing there.
+
+Mutants (scratch copy, `test_t4_think_time.py`), 16, all caught in the end: reset clock read right after LiberoEnv's
+reset; step clock read after the logging; think time includes the env step; clock not re-read after a step; 20 Hz
+assumed; zero frequency accepted; extra predicate call; gpu always "cpu"; recorder writes 0 for an untimed step
+(survived at first; test added); check_logs never checks timing; checks it on all rows; ignores a short think_s;
+allows a negative value; any K=1 passes; K=1 still needs features; K=1 verdict silent.
+
+Files: redqueen/lerobot_hooks.py, redqueen/recorder.py, scripts/check_logs.py, docs/IMPLEMENTATION.md,
+docs/RESULTS.md, tests/test_t4_think_time.py, tests/test_core.py, tests/test_t0_check_logs.py,
+tests/test_t4_rollout.py. README and job scripts unchanged.
+
+Decisions for later steps (4.6, 4.4):
+- think_s[t] is time before step t; real time to step n is n / control_freq + sum(think_s[:n]). The logging of the
+  last step and anything after it are in nobody's think_s.
+- `gpu` is "cpu" when torch sees no CUDA device; it is the node's current device, not read off the policy's tensors.
+- Logs without `think_s` pass check_logs unless E1; 4.6 must refuse them for the time table itself.

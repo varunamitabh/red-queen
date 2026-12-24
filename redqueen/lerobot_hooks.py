@@ -6,6 +6,8 @@
   LIBERO ends by reporting that frame as `done`; step() below is what keeps it alive. It leaves
   the predicate itself alone: LiberoEnv evaluates it once per step, and the patch reads that
   result instead of calling, skipping or suppressing any evaluation of its own.
+  Each step also logs think_s, the wall time from the previous return to this call, which the
+  stopped simulator does not show; the control frequency and GPU name go on the episode's row.
 * VLAFlowMatching.sample_actions: each policy call draws K action chunks from K noise samples
   (one batched forward pass). Sample 0 is executed, so behaviour matches a normal rollout;
   all K are logged for the disagreement score. The VLM prefix features are captured on the way.
@@ -15,7 +17,10 @@ Assumes --eval.batch_size=1 and synchronous envs, which run_eval.py enforces.
 from __future__ import annotations
 
 import importlib
+import math
+import numbers
 import os
+import time
 
 import numpy as np
 
@@ -36,6 +41,23 @@ def _sim_state(env) -> np.ndarray | None:
         return np.asarray(env._env.get_sim_state(), np.float32)
     except Exception:  # noqa: BLE001 - pending PROGRESS U3
         return None
+
+
+def _control_freq(env) -> float:
+    """Steps per simulated second, read as an attribute: nothing is called on the simulator."""
+    value = getattr(getattr(getattr(env, "_env", None), "env", None), "control_freq", None)
+    if not (isinstance(value, numbers.Real) and math.isfinite(value) and value > 0):
+        raise RuntimeError(
+            f"no control frequency: looked for a positive number at LiberoEnv._env.env.control_freq and got "
+            f"{value!r}. None is assumed; redqueen/lerobot_hooks.py needs the path this install uses")
+    return float(value)
+
+
+def _gpu_name() -> str:
+    """The current CUDA device as torch names it, or "cpu" when torch sees none."""
+    import torch
+
+    return torch.cuda.get_device_name() if torch.cuda.is_available() else "cpu"
 
 
 _REC: list[EpisodeRecorder] = []
@@ -83,11 +105,15 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
             solved = False
         self._rq_tracker = _rec().start(
             {"suite": suite, "task_index": int(self.task_id), "task_name": self.task,
-             "instruction": self.task_description, "init_state_id": int(self.init_state_id) - 1},
+             "instruction": self.task_description, "init_state_id": int(self.init_state_id) - 1,
+             "control_freq": _control_freq(self), "gpu": _gpu_name()},
             success_at_reset=solved, state0=_sim_state(self))
+        # Read last: the reset, the work above and the previous episode's write (in start) are not think time.
+        self._rq_returned = time.monotonic()
         return obs, info
 
     def step(self, action):
+        think_s = time.monotonic() - self._rq_returned
         self._rq_in_step = True
         try:
             obs, reward, terminated, truncated, info = orig_step(self, action)
@@ -96,12 +122,14 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
             raise
         finally:
             self._rq_in_step = False
+        # From here on is time between steps, so the logging below counts in the next step's think_s.
+        self._rq_returned = time.monotonic()
         # LiberoEnv.step evaluates LIBERO's predicate once per step and reports it here, so
         # the flag is read rather than the predicate called again: evaluating it a second
         # time, or stopping LiberoEnv from evaluating it at all, changed the measured rate
         # from about 20% of episodes touching success to none of them.
         raw = bool(info.get("is_success", False))
-        stable = _rec().add_step(action, _sim_state(self), raw)
+        stable = _rec().add_step(action, _sim_state(self), raw, think_s)
         info["raw_success"] = raw
         info["is_success"] = stable
         # LIBERO reports the frame its predicate first holds as `done`, so a `done` that

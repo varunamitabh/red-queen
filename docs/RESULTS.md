@@ -2,6 +2,12 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-24: code change for T4, the log records how long the policy takes to act
+
+!! BREAKS LOG FORMAT: every hooked run from now on (rollout, T1, T2 and E2 jobs) writes a `think_s` array of shape (T,) in each episode's `.npz`, and `control_freq` and `gpu` on each `episodes.jsonl` row. Older logs stay readable: `check_logs.py` asks only E1 rows for the three, and no E1 log was written before them. No earlier number changes meaning.
+
+`think_s` is the wall time from the previous environment step (or reset) returning to the next step being called: the policy, the hooks' per-step logging and LeRobot's loop. The simulator stands still in it, so step counts do not include it. The hooks add no call on the simulator or the predicate. `check_logs.py` also no longer crashes on a K=1 log; it passes one and says it is unusable for the monitor, which `analyze_monitor.py` already refused. Checked on the laptop only, against fakes. Where LeRobot keeps the control frequency is unverified; a wrong path stops the job at its first reset.
+
 ## 2026-12-24: code change for T4, E1's alarm is judged on episodes its threshold never saw (D-10)
 
 !! BREAKS COMPARABILITY: E1's alarm numbers from `analyze_monitor.py` (threshold, catch rate, false alarms, for every score and the timestep baseline) are not comparable with what it printed before. The threshold was fitted and scored on the same successful episodes, which bounded the false alarms by construction. No earlier E1 number is in use. The naive and time-matched AUROC do not change on a log that passes the new checks.

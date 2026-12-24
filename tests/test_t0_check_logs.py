@@ -38,7 +38,7 @@ def write_episode(rec, task, seed, defect=None):
         feature = None if defect == "no_features" else rng.normal(size=FEAT) + 5.0
         rec.add_chunk(chunks, feature)
     for t in range(5):
-        rec.add_step(np.zeros(DIM), rng.normal(size=4), t == 4)
+        rec.add_step(np.zeros(DIM), rng.normal(size=4), t == 4, think_s=0.01 * (t + 1))
     rec.finish()
 
 

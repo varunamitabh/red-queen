@@ -7,6 +7,10 @@ episodes.jsonl (arms and shards number their files from 0, so a bare file name i
 caps the number checked and says so. Verifies per episode: K action chunks per policy call, chunks that
 actually differ (a degenerate spread makes the disagreement score useless), VLM features captured,
 one call per n_action_steps, and a simulator state per step. Exits non-zero on failure.
+A row recording k_samples 1 with one chunk per call is a timing run: it has no spread and no features to check, passes
+without them, and is reported as unusable for the monitor.
+E1 rows also need a finite, non-negative think_s for every step, a positive control_freq and a gpu name; logs written
+before those existed are not asked for them.
 Prints each episodes.jsonl's original_language setting and fails one that mixes reworded and original
 episodes; rows written before the field existed had it off.
 For an episodes.jsonl of search.py (rows with experiment E2) or rollout.sbatch (experiment E1) it prints
@@ -16,6 +20,7 @@ shards, so it also fails when the E1 files under the directory hold different se
 """
 import argparse
 import json
+import math
 import sys
 import zipfile
 import zlib
@@ -30,6 +35,25 @@ ARRAYS = ("chunks", "features", "actions", "state")
 UNREADABLE = (OSError, ValueError, EOFError, zipfile.BadZipFile, zlib.error)  # a truncated or corrupt .npz
 
 
+def timing_problems(row: dict, think: np.ndarray | None, n_steps: int, label: str) -> list[str]:
+    """What an E1 episode lacks for measuring real elapsed time."""
+    problems = []
+    if think is None:
+        problems.append(f"{label}: file has no think_s")
+    elif think.ndim != 1:
+        problems.append(f"{label}: think_s has shape {think.shape}, not one value per step")
+    elif len(think) != n_steps:
+        problems.append(f"{label}: {len(think)} think_s values for {n_steps} steps")
+    elif not (np.isfinite(think).all() and (think >= 0).all()):
+        problems.append(f"{label}: think_s is negative or not finite")
+    freq, gpu = row.get("control_freq"), row.get("gpu")
+    if not (isinstance(freq, (int, float)) and math.isfinite(freq) and freq > 0):
+        problems.append(f"{label}: control_freq {freq!r} is not a positive number")
+    if not (isinstance(gpu, str) and gpu):
+        problems.append(f"{label}: gpu {gpu!r} is not a name")
+    return problems
+
+
 def check_episode(row: dict, path: Path, label: str) -> list[str]:
     """Problems with one episode; `label` names its file so the run it belongs to is clear."""
     try:
@@ -38,24 +62,28 @@ def check_episode(row: dict, path: Path, label: str) -> list[str]:
             if absent:
                 return [f"{label}: file has no {', '.join(absent)}"]
             ch, feat, act, st = (z[k] for k in ARRAYS)
+            think = z["think_s"] if "think_s" in z.files else None
     except UNREADABLE as e:
         return [f"{label}: cannot read ({type(e).__name__}: {e})"]
-    problems = []
+    problems = timing_problems(row, think, len(act), label) if row.get("experiment") == "E1" else []
     print(f"\n{label}  task {row['task_index']}  steps {row['steps']}  success {row['success']}")
     print(f"  chunks   {ch.shape}  {ch.dtype}")
     print(f"  features {feat.shape}  actions {act.shape}  state {st.shape}")
     if ch.ndim != 4:
-        return [f"{label}: chunks should be (calls, K, horizon, dim), got {ch.shape}"]
+        return problems + [f"{label}: chunks should be (calls, K, horizon, dim), got {ch.shape}"]
     n_calls, k, horizon, dim = ch.shape
-    spread = np.array([chunk_disagreement(ch[i].astype(np.float32)) for i in range(n_calls)])
     print(f"  calls {n_calls}, K {k}, horizon {horizon}, dim {dim}")
-    print(f"  disagreement: min {spread.min():.4f} median {np.median(spread):.4f} max {spread.max():.4f}")
-    if k < 2:
+    timing_only = k == 1 and row.get("k_samples") == 1  # the run asked for one sample: nothing to compare
+    if k >= 2:
+        spread = np.array([chunk_disagreement(ch[i].astype(np.float32)) for i in range(n_calls)])
+        print(f"  disagreement: min {spread.min():.4f} median {np.median(spread):.4f} max {spread.max():.4f}")
+        if spread.max() < 1e-6:
+            problems.append(f"{label}: all {k} chunks identical, sampling is not varying the noise")
+    elif not timing_only:
         problems.append(f"{label}: only {k} chunk per call, no disagreement signal")
-    elif spread.max() < 1e-6:
-        problems.append(f"{label}: all {k} chunks identical, sampling is not varying the noise")
     if feat.size == 0:
-        problems.append(f"{label}: no VLM features captured")
+        if not timing_only:  # the hooks capture features only on the K-sample path
+            problems.append(f"{label}: no VLM features captured")
     elif feat.shape[0] != n_calls:
         problems.append(f"{label}: {feat.shape[0]} feature rows for {n_calls} calls")
     elif not np.isfinite(feat.astype(np.float32)).all() or np.abs(feat.astype(np.float32)).max() == 0:
@@ -129,6 +157,8 @@ def main(argv: list[str] | None = None) -> int:
             settings.append(line)
             problems += mixed
             experiments = {row.get("experiment") for row in rows}
+            if "E1" in experiments:
+                settings += [setting_line(key, [r.get(key) for r in rows], name) for key in ("control_freq", "gpu")]
             if experiments & {"E1", "E2"}:
                 line, bad = eval_seed_setting(rows, name, "E1" if "E1" in experiments else "search")
                 settings.append(line)
@@ -152,7 +182,12 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nchecked {len(todo)} of {total} episodes in {len(logs)} episodes.jsonl")
     for line in settings:
         print(line)
-    verdict = "FAILED\n  " + "\n  ".join(problems) if problems else "OK: logs carry chunks, features and state"
+    single = sum(row.get("k_samples") == 1 for row, _ in todo)
+    verdict = "OK: logs carry chunks, features and state"
+    if single:
+        verdict = f"OK: logs are complete, but {single} of {len(todo)} episodes are K=1 and unusable for the monitor"
+    if problems:
+        verdict = "FAILED\n  " + "\n  ".join(problems)
     print("\n" + verdict)
     return 1 if problems else 0
 

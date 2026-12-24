@@ -240,7 +240,7 @@ def e1_run(out_dir, seeds, experiment="E1", defect=None, task0=0):
         args = "--policy.n_action_steps=10"
         rec.run_meta = {"run_tag": "e1", "lerobot_args": args}
         if experiment:
-            rec.run_meta["experiment"] = experiment
+            rec.run_meta |= {"experiment": experiment, "control_freq": 20.0, "gpu": "Fake GPU"}
         if seed is not None:
             rec.run_meta |= {"eval_seed": seed, "lerobot_args": f"{args} --seed={seed}"}
         write_episode(rec, task=task0 + i, seed=task0 + i, defect=defect if i == 1 else None)

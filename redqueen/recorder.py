@@ -7,6 +7,8 @@ Per episode:
   actions      (T, 7)              float32 actions sent to the simulator
   state        (T, S)              float32 flattened simulator state after each step
   raw_success  (T,)                bool    task predicate per step
+  think_s      (T,)                float32 wall seconds from the previous step (or reset) returning to this one
+                                           being called; empty if the caller timed nothing
 """
 from __future__ import annotations
 
@@ -37,7 +39,7 @@ class EpisodeRecorder:
             "success_at_reset": bool(success_at_reset),
             "state0": None if state0 is None else np.asarray(state0, np.float32),
             "chunks": [], "chunk_step": [], "features": [],
-            "actions": [], "state": [], "raw_success": [],
+            "actions": [], "state": [], "raw_success": [], "think_s": [],
             "tracker": StableSuccess(self.hold), "t0": time.time(),
         }
         return self.ep["tracker"]
@@ -50,7 +52,8 @@ class EpisodeRecorder:
         if feature is not None:
             self.ep["features"].append(np.asarray(feature, np.float16))
 
-    def add_step(self, action: np.ndarray, state: np.ndarray | None, raw_success: bool) -> bool:
+    def add_step(self, action: np.ndarray, state: np.ndarray | None, raw_success: bool,
+                 think_s: float | None = None) -> bool:
         """Records one step and returns the stable-success flag."""
         if self.ep is None:
             return bool(raw_success)
@@ -58,6 +61,8 @@ class EpisodeRecorder:
         if state is not None:
             self.ep["state"].append(np.asarray(state, np.float32))
         self.ep["raw_success"].append(bool(raw_success))
+        if think_s is not None:
+            self.ep["think_s"].append(think_s)
         return self.ep["tracker"].update(bool(raw_success))
 
     def finish(self, crashed: str | None = None) -> dict | None:
@@ -79,6 +84,7 @@ class EpisodeRecorder:
             actions=np.stack(ep["actions"]) if ep["actions"] else np.zeros((0, 7), np.float32),
             state=states,
             raw_success=np.asarray(ep["raw_success"], bool),
+            think_s=np.asarray(ep["think_s"], np.float32),
         )
         row = {
             **self.run_meta, **m, "file": f"episodes/{name}.npz",

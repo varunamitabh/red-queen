@@ -40,6 +40,7 @@ SUITE_MAX_STEPS = {"libero_spatial": 280, "libero_object": 280, "libero_goal": 3
 REGISTRY = Path(__file__).resolve().parent.parent / CLASSIFICATION
 NAMES = (*SCORES, "timestep")
 N_FOLDS, FOLD_SEED, N_BOOT = 10, 0, 10000
+ALPHA = 0.1  # the alarm's allowed false-alarm rate unless --alpha says otherwise
 
 
 def read_rows(root: Path) -> list[tuple[Path, dict]]:
@@ -72,33 +73,47 @@ def load_series(path: Path) -> dict[str, np.ndarray]:
         return episode_scores(z)
 
 
-def load_run(root: Path) -> tuple[list[dict], Counter, int]:
-    """(valid episodes in (suite, task index) order, invalid reasons, number of invalid rows)."""
-    episodes, missing, reasons, n_invalid, n_valid = [], [], Counter(), 0, 0
+def valid_rows(root: Path) -> tuple[list[tuple[Path, dict, Path]], Counter, int]:
+    """((log, row, .npz) of every valid row, invalid reasons, number of invalid rows). A valid row
+    without its .npz stops here.
+    """
+    valid, missing, reasons, n_invalid = [], [], Counter(), 0
     for jl, row in read_rows(root):
         if not row["valid"]:
             n_invalid += 1
             reasons.update(row.get("invalid_reasons") or ["no reason recorded"])
             continue
-        n_valid += 1
-        if row["suite"] not in SUITE_MAX_STEPS:
-            raise ValueError(f"unknown suite {row['suite']!r} in {jl} (file {row['file']}): "
-                             f"no step limit for the timestep baseline; known: {sorted(SUITE_MAX_STEPS)}")
         path = jl.parent / row["file"]  # each row resolves against its own episodes.jsonl (P12)
         if not path.exists():
             missing.append(path)
-            continue
+        valid.append((jl, row, path))
+    if missing:
+        raise SystemExit(
+            f"{len(missing)} of {len(valid)} valid episodes have no .npz file, so the sample would silently "
+            "change; nothing was scored. Missing:\n"
+            + "\n".join(f"  {m.relative_to(root) if m.is_relative_to(root) else m}" for m in missing))
+    return valid, reasons, n_invalid
+
+
+def invalid_line(n_invalid: int, reasons: Counter) -> str:
+    why = "; ".join(f"{n} x {reason}" for reason, n in sorted(reasons.items()))
+    return f"invalid episodes, excluded: {n_invalid}" + (f" ({why})" if why else "")
+
+
+def load_run(root: Path) -> tuple[list[dict], Counter, int]:
+    """(valid episodes in (suite, task index) order, invalid reasons, number of invalid rows)."""
+    episodes = []
+    valid, reasons, n_invalid = valid_rows(root)
+    for jl, row, path in valid:
+        if row["suite"] not in SUITE_MAX_STEPS:
+            raise ValueError(f"unknown suite {row['suite']!r} in {jl} (file {row['file']}): "
+                             f"no step limit for the timestep baseline; known: {sorted(SUITE_MAX_STEPS)}")
         series = load_series(path)
         # The baseline must be normalized by the SUITE's step limit, not the episode's own
         # length: dividing by its own length ends every episode at 1.0 and hides the leak
         # this baseline exists to expose.
         series["timestep"] = timestep_baseline(len(series[SCORES[0]]), SUITE_MAX_STEPS[row["suite"]])
         episodes.append({"row": row, "series": series})
-    if missing:
-        raise SystemExit(
-            f"{len(missing)} of {n_valid} valid episodes have no .npz file, so the AUROC sample would silently "
-            "change; nothing was scored. Missing:\n"
-            + "\n".join(f"  {m.relative_to(root) if m.is_relative_to(root) else m}" for m in missing))
     episodes.sort(key=lambda e: (e["row"]["suite"], e["row"]["task_index"]))
     return episodes, reasons, n_invalid
 
@@ -167,12 +182,16 @@ def pooled_line(label: str, mask: np.ndarray, first: np.ndarray, tasks: np.ndarr
             f"tasks {by_task}); first alarm step: {when}")
 
 
-def rate_cell(label: str, mask: np.ndarray, first: np.ndarray) -> str:
-    k, n = int(np.sum(mask & ~np.isnan(first))), int(mask.sum())
+def count_cell(label: str, k: int, n: int) -> str:
     if not n:
         return f"{label} no estimate (n=0)"
     lo, hi = wilson_interval(k, n)
     return f"{label} {k}/{n} {100 * k / n:.0f}% ({100 * lo:.0f}..{100 * hi:.0f}%)"
+
+
+def rate_cell(label: str, mask: np.ndarray, first: np.ndarray) -> str:
+    """Alarmed episodes of the ones in `mask`."""
+    return count_cell(label, int(np.sum(mask & ~np.isnan(first))), int(mask.sum()))
 
 
 def group_line(member: np.ndarray, failed: np.ndarray, thr: np.ndarray, first: np.ndarray) -> str:
@@ -202,11 +221,16 @@ def print_pooled(results: dict, failed: np.ndarray, tasks: np.ndarray) -> None:
                   f"{np.sum(~judged & ~failed)} successes")
 
 
+def held_out_results(episodes: list[dict], failed: np.ndarray, tasks: np.ndarray, alpha: float) -> dict:
+    """held_out_alarm of every score and the timestep baseline, keyed (name, "unseen task" | "seen task")."""
+    rows = {"unseen task": tasks, "seen task": seeded_folds(tasks, failed, FOLD_SEED)}
+    return {(name, row): held_out_alarm([e["series"][name] for e in episodes], failed, groups, alpha)
+            for name in NAMES for row, groups in rows.items()}
+
+
 def print_alarm(episodes: list[dict], failed: np.ndarray, tasks: np.ndarray, families: np.ndarray,
                 alpha: float) -> None:
-    rows = {"unseen task": tasks, "seen task": seeded_folds(tasks, failed, FOLD_SEED)}
-    results = {(name, row): held_out_alarm([e["series"][name] for e in episodes], failed, groups, alpha)
-               for name in NAMES for row, groups in rows.items()}
+    results = held_out_results(episodes, failed, tasks, alpha)
     print(f"\nHeld-out conformal alarm at alpha={alpha} (threshold from successful episodes only, "
           "never from the judged one)\n"
           "  unseen task: fitted on the successes of the other base tasks\n"
@@ -255,7 +279,7 @@ def print_auroc(episodes: list[dict], failed: np.ndarray, at: list[int]) -> None
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("dir")
-    p.add_argument("--alpha", type=float, default=0.1, help="allowed false-alarm rate")
+    p.add_argument("--alpha", type=float, default=ALPHA, help="allowed false-alarm rate")
     p.add_argument("--at", nargs="+", type=int, default=[50, 100, 150, 200, 300])
     a = p.parse_args()
 
@@ -266,8 +290,7 @@ def main() -> None:
     failed = np.array([not e["row"]["success"] for e in episodes], dtype=bool)
     n_fail, n_ok = int(failed.sum()), int((~failed).sum())
     print(f"{len(episodes)} valid episodes: {n_fail} failed, {n_ok} succeeded")
-    why = "; ".join(f"{n} x {reason}" for reason, n in sorted(reasons.items()))
-    print(f"invalid episodes, excluded: {n_invalid}" + (f" ({why})" if why else ""))
+    print(invalid_line(n_invalid, reasons))
     if n_fail == 0 or n_ok == 0:
         raise SystemExit("AUROC needs both failures and successes; run more variants")
 

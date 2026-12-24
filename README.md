@@ -144,8 +144,33 @@ To analyse a finished run:
 python scripts/check_logs.py <run dir>          # are the logs complete?
 python scripts/summarize_rollouts.py <run dir>  # success by family and level
 python scripts/analyze_monitor.py <run dir>     # E1: monitor AUROC and held-out alarm vs the clock-only baseline
+python scripts/analyze_time.py <run dir>        # E1: stalled failures, warning before step 350, elapsed time
 python scripts/analyze_search.py <search dir>  # E2: adversary lift over uniform sampling
 ```
+
+The E1 run is a proving run of 16 scenarios, sampled both with K=4 and with K=1, then all 663 with K=4. Run the analysis after each (`source scripts/hpc/env.sh` sets `RQ_OUT`):
+
+```bash
+source scripts/hpc/env.sh
+
+# proving run; add your account and partition flags
+sbatch --gpus=1 --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,NSHARDS=2,N=16,TAG=e1_prove scripts/hpc/rollout.sbatch
+sbatch --gpus=1 --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,NSHARDS=2,N=16,K=1,TAG=e1_prove_k1 scripts/hpc/rollout.sbatch
+
+# when both have finished
+python scripts/analyze_monitor.py $RQ_OUT/rollouts/e1_prove
+python scripts/analyze_time.py $RQ_OUT/rollouts/e1_prove
+python scripts/analyze_time.py $RQ_OUT/rollouts/e1_prove_k1    # elapsed time without the monitor's samples
+
+# full run
+sbatch --gpus=1 --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,NSHARDS=2,N=all,TAG=e1_full scripts/hpc/rollout.sbatch
+
+# when it has finished
+python scripts/analyze_monitor.py $RQ_OUT/rollouts/e1_full
+python scripts/analyze_time.py $RQ_OUT/rollouts/e1_full
+```
+
+`analyze_time.py` only describes; nothing it prints is part of the E1 verdict. The K=1 log is for elapsed time, not for the monitor. A search run has two arms that can share scenarios, so give it one arm's directory at a time.
 
 [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) explains every script and the episode log format.
 

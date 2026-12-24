@@ -356,3 +356,127 @@ Decisions for later steps (4.6, 4.4):
   last step and anything after it are in nobody's think_s.
 - `gpu` is "cpu" when torch sees no CUDA device; it is the node's current device, not read off the policy's tensors.
 - Logs without `think_s` pass check_logs unless E1; 4.6 must refuse them for the time table itself.
+
+## Step 4.6: failure type, warning time before overdue, real elapsed time (built before 4.3)
+
+Base: a17e38b. Import check: redqueen resolves to the worktree.
+
+### Micro-plan
+
+One new script, `scripts/analyze_time.py`, not a part of `analyze_monitor.py`: that one refuses a K=1 log (and a log
+with one outcome only), and the time table must run on the K=1 log alone. The alarm is 4.2's, imported.
+
+Files:
+- `scripts/analyze_monitor.py`: split out, with no change of output, what the new script shares: `valid_rows`
+  (invalid counted, missing-file stop), `invalid_line`, `count_cell`, `held_out_results`, `ALPHA`.
+- `scripts/analyze_time.py` (new): stalled, overdue and warning time, elapsed time.
+- `tests/test_t4_time.py` (new), README, IMPLEMENTATION. No job script calls either script. No RESULTS entry:
+  no existing number changes meaning. No log-format change.
+
+Invariants and patterns: I3 (invalid counted), I4/P5 (timestep baseline warned the same way, false alarms beside
+every warned share), I5 (load_run + tasks_and_families), I8 (n and Wilson), P8 (no think_s: table refused with the
+count, never a subset), P10 (nothing here enters a score), P14 (held-out alarm only).
+
+Edge cases: still run of 49/50, two runs that add up to 60, norm exactly 0.1, run at the episode end; success
+stable at 349/350/351; alarm at 349/350/351; no alarm; not judged; false alarm before/after 350; no successes;
+no failures; deadline met exactly; think_s absent, on some rows only, wrong length, negative; K=1 alone; mixed
+GPU and K; non-LIBERO-10 log; invalid row; missing .npz; no rows; an episode with no policy call.
+
+Conventions and worked examples (0-based steps):
+- Step 350 is the first overdue step. A warning is a first alarm on a failure at step <= 349: at 349, 1 step
+  left (350 - 349); at 350 or 351, not a warning. A success is overdue if it became stable at step >= 350
+  (351 steps or more): stable at 349 is in time, 350 and 351 came later.
+- Elapsed time to step n (success: n = stable_step) = (n + 1) / control_freq + sum of think_s[c] over policy-call
+  steps c <= n. 100 steps at 20 Hz with calls at 0 and 50 taking 2 s and 3 s: 5 + 5 = 10 s. A deadline is met
+  at <= D.
+- Stalled: at least 50 consecutive steps with float32 norm(actions[:, :3]) <= 0.1.
+
+Impact (§7): none (new descriptive numbers only).
+
+### CLUSTER CHECK T4/4.6 (no new rollouts: parts 0 and 1 now, part 2 with 4.4's proving run)
+
+```
+CLUSTER CHECK T4/4.6
+PURPOSE: the first three action values are the arm's translation command (not checked on the laptop); the new
+  script reads real logs, and on T1 and T3 reproduces what PLAN 4.6 says about them.
+COMMAND: from the repo root on the cluster, branch rq-t4-e1-rerun, RQ_ROOT set. Login node, no GPU.
+
+# part 0: the action layout (reads installed source)
+source scripts/hpc/env.sh
+L=$(python -c "import importlib.util as u; print(u.find_spec('lerobot').submodule_search_locations[0])")
+grep -rnE "control_mode|use_delta|OffScreenRenderEnv\(" --include='libero*.py' "$L"
+grep -n "controller" $RQ_SRC/LIBERO-plus/libero/libero/envs/env_wrapper.py
+
+# part 1: the finished T1 and T3 logs. The second command reads episodes.jsonl itself: one "later" line per
+# valid success that became stable at step 350 or after.
+source scripts/hpc/env.sh
+for d in hook_check/t1_n100/hooked search/t3_full/uniform search/t3_full/adversary; do
+  echo "== $d"; python scripts/analyze_time.py $RQ_OUT/$d
+  python -c 'import json,sys,pathlib; [print("later", r["task_index"], "first_success_step", r["first_success_step"], "stable_step", r["stable_step"]) for p in pathlib.Path(sys.argv[1]).rglob("episodes.jsonl") for r in map(json.loads, p.read_text().splitlines()) if r["valid"] and r["success"] and r["stable_step"] >= 350]' $RQ_OUT/$d
+done
+
+# part 2: after the proving run
+python scripts/analyze_time.py $RQ_OUT/rollouts/e1_prove
+python scripts/analyze_time.py $RQ_OUT/rollouts/e1_prove_k1
+
+RUN LENGTH: seconds to a few minutes (numpy only).
+PASS IF:
+  - part 0: the controller is OSC_POSE and LeRobot's LiberoEnv uses relative (delta) control, so that the first
+    three of the seven values are a translation command and not a target position;
+  - part 1: T1 prints "100 valid episodes: 82 failed, 18 succeeded"; the two T3 arms' valid episodes add to 400
+    and their successes to 48; each directory has as many "later" lines as its "successes that came later"
+    count; those counts add to at least 4 of 66, with exactly 4 "later" lines at first_success_step 350 or
+    after (PLAN's 62 of 66 by step 350 is by first_success_step) and every other "later" line having
+    stable_step - first_success_step > 9 (its hold restarted); every "successes with such a stretch" is 0;
+    all three say "Elapsed time: REFUSED" with every valid episode lacking;
+  - part 2: each of the two runs has 16 rows in all ("N valid episodes" plus "invalid episodes, excluded: M",
+    any invalid ones listed with their reasons); e1_prove shows "K=4, 20 Hz" (one block per GPU model),
+    e1_prove_k1 shows "K=1, 20 Hz" and "No warning time: ... K=1"; the time on policy calls of a success is
+    about its number of calls (stable step / 10, rounded up) times T4/4.5's median call think_s (within a
+    factor of 1.5).
+FAIL IF: absolute control or another controller (then the stalled rule does not mean what it says); the script
+  stops on T1 or T3 logs; fewer than 4 successes came later, or one with first_success_step before 350 has
+  stable_step - first_success_step of 9 or less; another count differs; or a time table appears for T1 or T3.
+PASTE BACK: part 0's lines and everything parts 1 and 2 print, the "later" lines of part 1's one-liner
+  included.
+```
+
+### Record (step 4.6)
+
+Tests first (`tests/test_t4_time.py`): against a stub `analyze_time.py` that only printed an empty line, 28 failed,
+all on missing output or a missing stop, e.g. `assert '7 valid episodes: 5 failed, 2 succeeded' in '\n'`. Two
+fixture faults found on the first run against the real script and fixed by hand: chunks of horizon 4 are shorter
+than the gap between calls, and the validity gate's reason string is "solved before the policy acted".
+
+Verify: import check -> worktree; `pytest -q` 439 passed in about 52 s (28 new, under 1 s); ruff gate and py_compile
+clean; no shell or job script changed. `analyze_monitor.py` prints byte for byte what the base commit's script
+printed, on two logs (24 and 2 episodes).
+
+Mutants (scratch copy, `test_t4_time.py`), 25, all caught in the end: alarm at 350 warns; alarm at 349 late; steps
+left off by one; "later" by first_success_step, `>` 350, `>=` 349; stall needs 51, 49; still steps counted in all
+rather than in a row; per-axis limit; norm of all 7 values; 0.1 not still; all think_s counted; time to first
+success; deadline strict; deadline over successes; warned over all failures; false alarms at any time; K=1 not
+gated; lacking rows dropped; GPUs pooled; negative think_s allowed; overhead includes call steps; control_freq fixed
+at 20 (survived at first: no success at another rate; added); still share pooled over outcomes.
+
+Files: scripts/analyze_time.py (new), scripts/analyze_monitor.py, tests/test_t4_time.py (new), README.md,
+docs/IMPLEMENTATION.md, this log.
+
+Decisions for later steps:
+- `analyze_monitor.py` now also offers `valid_rows`, `invalid_line`, `count_cell`, `held_out_results`, `ALPHA`; 4.3
+  can use them. Its missing-file message says "the sample" where it said "the AUROC sample".
+- "Came later" is judged by stable_step (the oracle's success and the step the episode ends), not by the first step
+  the predicate was true.
+- A search run's two arms share scenarios, so `analyze_time.py` (like the monitor analysis) takes one arm at a time.
+
+### Review retry (step 4.6)
+
+- Elapsed-time fixture changed: success sim and policy medians differ (15 s and 5 s), the share is 24% (17.25 s of
+  72.3 s), and one success is stable on a policy call (101 steps, calls at 0 and 100). Mutants "sim/policy
+  swapped", "share from simulated time" and "`<= last` made `< last`" passed the old elapsed-time test and fail
+  the new one (scratch copy).
+- Label is now "not stable by step 349" (a success stable at step 350 is stable at 350): script and test.
+  IMPLEMENTATION and the conventions above already said so; README's "warning before step 350" agrees.
+- CLUSTER CHECK: the "came later" count is "at least 4", since a restarted hold can make stable_step later than
+  first_success_step + 9; a one-liner in part 1 prints both. Part 2 counts 16 rows per run, not 16 valid
+  episodes. Parts 1 and 2 replayed on synthetic logs (a restarted hold, an invalid row, K=4 and K=1 runs).

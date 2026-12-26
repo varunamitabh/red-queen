@@ -26,11 +26,11 @@ Dated by the day the output was judged.
 
 The timestep baseline catches 538/538 failures (99% to 100%) with 13/125 false alarms, 10% (6% to 17%), but its first alarm comes at steps 386 to 408, when failures have simply outlasted most successes. It warns of 0/538 before step 350 (0% to 1%).
 
-**A simple baseline separates outcomes at least as strongly, in the direction not assumed.** Action norm was set up as "larger = failure" and scored 0.334 (p 0.00005): in these tasks, failing episodes had the smaller commanded actions. Read the other way it is 0.666, above inconsistency's 0.622; the two were not tested against each other. The direction was seen in this data, so this is a hypothesis for new data, not a result.
+**A simple baseline also separates outcomes, in the direction not assumed.** Action norm is the largest commanded action so far, set up as "larger = failure". It scored 0.334 (0.258 to 0.400, p 0.00005): compared within family and base task, failing episodes tended to have the smaller largest action by step 150. It was not tested against inconsistency, so nothing here says which is better. The direction was seen in this data, so this is a hypothesis for new data, not a result.
 
 **Success by family.** Language 1/184 1% (0% to 3%); Light 29/71 41% (30% to 52%); Objects layout 50/200 25% (20% to 31%); Robot start state 45/208 22% (17% to 28%); All 125/663 19% (16% to 22%).
 
-**Time and stalls (descriptive).** No failure was a stall (0/538, 0% to 1%), by commanded motion only. 25 of 125 successes (20%) became stable at step 350 or later, against 4 of 66 in T1 and T3, so step 350 is a poorer "overdue" line than those runs suggested. Policy calls took 37% of elapsed time; median time to success was 20.6 s.
+**Time and stalls (descriptive).** No failure was a stall (0/538, 0% to 1%), by commanded motion only. 25 of 125 successes, 20% (14% to 28%), became stable at step 350 or later, against 4 of 66, 6% (2% to 15%), in T1 and T3. The two intervals just overlap and the runs drew different scenarios, so step 350 may be a poorer "overdue" line than those runs suggested. Policy calls took 37% of elapsed time; median time to success was 20.6 s.
 
 **Limits.** One rollout per scenario. The verdict says nothing about the two tasks never solved, or about a new task. No lead time: the irrecoverable-failure rule does not exist.
 

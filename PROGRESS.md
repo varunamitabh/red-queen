@@ -8,14 +8,14 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 - **Merging** a task branch into `main`: only on the user's explicit OK, after all its CLUSTER CHECKs pass. **Pushing:** only when the user asks.
 - **Commit messages:** one short imperative line, no body.
 
-## Current state (2026-12-24)
+## Current state (2026-12-26)
 
 - **Resume here:** T0 to T3 are merged into `main`. **T4, the E1 rerun (PLAN T4), is approved; all its build steps are done and reviewed**, in worktree `.worktrees/t4-e1-rerun`, branch `rq-t4-e1-rerun`: 4.1 (`9225486`), 4.2 (`deba101`), 4.5 (`a17e38b`), 4.6 (`b10ded2`), 4.3 (`af9d617`). CLUSTER CHECK 4.4 passed 2026-12-26. **Only the merge is left.** In order:
   1. Done 2026-12-24: `main` and `rq-t4-e1-rerun` (with 4.3) are pushed.
   2. Give the user block B of "CLUSTER CHECK T4/4.4" (the 16-episode proving run, K=4 and K=1, with the fetch and switch commands). It is at the end of `dev/t4-e1-rerun/BUILD_LOG.md` in the worktree, which the orchestrator does not read: have a subagent return it verbatim. Block A has passed. Two reviewers replayed B against the fakes; the real stack has never run this code.
      **B PASSED 2026-12-24 (RESULTS): jobs 56789428 (K=4) and 56789429 (K=1) at `af9d617`, no uncommitted changes. Jobs 56789974, 56789975 and 56790488 are resubmissions that refused to start, as they should.**
   3. **Block C ran (job 56791858, TAG `e1_full`), 663 of 663 valid; judged 2026-12-26 (RESULTS):** inconsistency passes (0.622, p 0.00095), disagreement and feature drift are inconclusive. Its slurm logs show `af9d617`, no uncommitted changes, 332 and 331 variants. **Gate T4 is met (2026-12-26).**
-  4. **Next:** get the user's OK to merge (ENGINEERING §11.2, item 7). `docs/RESULTS.md` will conflict: `main` and the branch both added entries.
+  4. **Merge approved by the user 2026-12-26, not done yet.** `main` is merged into the branch (the `docs/RESULTS.md` conflict is resolved, code identical to `af9d617`, 473 tests). The merge AUDIT failed twice, both times only on the E1 entry in RESULTS: missing intervals for the inconclusive scores (fixed in `b543c2d`), then a late-success comparison without intervals and an overclaim about action norm. The user said yes to a third review on 2026-12-26. **Next:** that review; on PASS, fast-forward `main`, fix the README lines on E1, remove the worktree.
 - **The E1 verdict rule (D-11, PLAN 4.3 and 4.4) is frozen.** Held-out alarm rates on the T1 and T3 logs were seen on 2026-12-24, after the rule was committed (RESULTS 2026-12-24). Do not change it because of any number.
 - **LeRobot facts from the user's source reads (2026-12-24):** `control_freq` is at `LiberoEnv._env.env.control_freq`, default 20; `_env` is created lazily, and the hooks read it after the reset that creates it (reviewer, 4.6); the controller is `OSC_POSE` with relative control.
 - **Pushed:** `main` (2026-12-24, with this note), `rq-t4-e1-rerun` (at `af9d617`, 2026-12-24, all build steps), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`) `rq-t2-language` (at `9c4a02e`) and `rq-t3-e2-rerun` (at `830d260`). The user's cluster clone is on `rq-t4-e1-rerun` (`b10ded2`, by the commands given).

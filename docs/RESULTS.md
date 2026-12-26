@@ -6,15 +6,15 @@ A dated record of every run that produced a number, newest first. Each entry say
 
 Dated by the day the output was judged.
 
-**Run.** CLUSTER CHECK T4/4.4 block C, `rollout.sbatch`, job 56791858 (TAG `e1_full`) at `af9d617` with no uncommitted changes: all 663 usable LIBERO-10 loop-pool scenarios, one rollout each, 2 shards, K=4, `n_action_steps=10`, seed 1000, NVIDIA B200. All 663 episodes are complete and valid.
+**Run.** CLUSTER CHECK T4/4.4 block C, `rollout.sbatch`, job 56791858 (TAG `e1_full`) at `af9d617` with no uncommitted changes: all 663 usable LIBERO-10 loop-pool scenarios, one rollout each, 2 shards, K=4, `n_action_steps=10`, stable success over 10 steps, cleaned instructions, seed 1000, NVIDIA B200. Logs: `outputs/rollouts/e1_full`. All 663 episodes are complete and valid.
 
-**Verdict by the rule fixed before the run (PLAN 4.4, D-11).** Matched time is step 150. The threshold is p < 0.05 / 3 = 0.01667.
+**Verdict by the rule fixed before the run (PLAN 4.4, D-11).** Matched time is step 150. The threshold is p < 0.05 / 3 = 0.01667. The interval resamples whole base tasks; it is descriptive and not part of the verdict.
 
-| Score | Headline AUROC | p | Verdict |
-| --- | --- | --- | --- |
-| inconsistency | 0.622 | 0.00095 | predicts failure beyond elapsed time, perturbation family and task, on the tasks the policy sometimes solves (8 of 10 base tasks contribute) |
-| disagreement | 0.563 | 0.08405 | inconclusive, claim nothing |
-| feature drift | 0.453 | 0.20244 | inconclusive, claim nothing |
+| Score | Headline AUROC | 95% interval | p | Verdict |
+| --- | --- | --- | --- | --- |
+| inconsistency | 0.622 | 0.559 to 0.698 | 0.00095 | predicts failure beyond elapsed time, perturbation family and task, on the tasks the policy sometimes solves (8 of 10 base tasks contribute) |
+| disagreement | 0.563 | 0.448 to 0.687 | 0.08405 | inconclusive, claim nothing |
+| feature drift | 0.453 | 0.363 to 0.560 | 0.20244 | inconclusive, claim nothing |
 
 **The alarm is weak.** Held-out alarm at alpha 0.1, unseen-task row:
 
@@ -24,7 +24,7 @@ Dated by the day the output was judged.
 | disagreement | 163/538 30% (27% to 34%) | 119/538 22% (19% to 26%) | 12/125 10% (6% to 16%) |
 | feature drift | 45/538 8% (6% to 11%) | 37/538 7% (5% to 9%) | 14/125 11% (7% to 18%) |
 
-The timestep baseline catches every failure, but only from about step 390, so it warns of none before step 350.
+The timestep baseline catches 538/538 failures (99% to 100%) with 13/125 false alarms, 10% (6% to 17%), but its first alarm comes at steps 386 to 408, when failures have simply outlasted most successes. It warns of 0/538 before step 350 (0% to 1%).
 
 **A simple baseline separates outcomes at least as strongly, in the direction not assumed.** Action norm was set up as "larger = failure" and scored 0.334 (p 0.00005): in these tasks, failing episodes had the smaller commanded actions. Read the other way it is 0.666, above inconsistency's 0.622; the two were not tested against each other. The direction was seen in this data, so this is a hypothesis for new data, not a result.
 

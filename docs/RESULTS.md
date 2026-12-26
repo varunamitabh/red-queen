@@ -6,7 +6,7 @@ A dated record of every run that produced a number, newest first. Each entry say
 
 Dated by the day the output was judged.
 
-**Run.** CLUSTER CHECK T4/4.4 block C, `rollout.sbatch`, job 56791858 (TAG `e1_full`), submitted at `af9d617`: all 663 usable LIBERO-10 loop-pool scenarios, one rollout each, 2 shards, K=4, `n_action_steps=10`, seed 1000, NVIDIA B200. All 663 episodes are complete and valid.
+**Run.** CLUSTER CHECK T4/4.4 block C, `rollout.sbatch`, job 56791858 (TAG `e1_full`) at `af9d617` with no uncommitted changes: all 663 usable LIBERO-10 loop-pool scenarios, one rollout each, 2 shards, K=4, `n_action_steps=10`, seed 1000, NVIDIA B200. All 663 episodes are complete and valid.
 
 **Verdict by the rule fixed before the run (PLAN 4.4, D-11).** Matched time is step 150. The threshold is p < 0.05 / 3 = 0.01667.
 
@@ -33,8 +33,6 @@ The timestep baseline catches every failure, but only from about step 390, so it
 **Time and stalls (descriptive).** No failure was a stall (0/538, 0% to 1%), by commanded motion only. 25 of 125 successes (20%) became stable at step 350 or later, against 4 of 66 in T1 and T3, so step 350 is a poorer "overdue" line than those runs suggested. Policy calls took 37% of elapsed time; median time to success was 20.6 s.
 
 **Limits.** One rollout per scenario. The verdict says nothing about the two tasks never solved, or about a new task. No lead time: the irrecoverable-failure rule does not exist.
-
-**Not yet confirmed.** The slurm lines showing each shard's commit and that no tracked file was changed: the job id was unset when that check ran.
 
 ## 2026-12-24: E1 proving run: the job and the analyses work on the real stack (pipeline check)
 

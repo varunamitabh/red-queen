@@ -257,7 +257,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Tests: hand-made episodes with known still stretches, alarm steps and times.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **4.4 CLUSTER CHECK: the E1 run (user).** First 2 shards with `N=16` in total (about 5 min per shard plus loading) to prove the job and the analysis end to end, under its own tag. Then all 663 in 2 shards, about 2.9 h each plus loading. The rule is fixed before the run; the first case that applies decides:
+- [x] **4.4 CLUSTER CHECK: the E1 run (user).** Done 2026-12-26 (RESULTS): inconsistency passes, disagreement and feature drift are inconclusive. First 2 shards with `N=16` in total (about 5 min per shard plus loading) to prove the job and the analysis end to end, under its own tag. Then all 663 in 2 shards, about 2.9 h each plus loading. The rule is fixed before the run; the first case that applies decides:
   - **Fewer than 597 valid episodes (90%):** a pipeline check, not a verdict. Explain the missing or invalid episodes first.
   - **Fewer than 60 successes, or successes in fewer than 6 base tasks:** too few to judge. Report the counts and the alarm table, and claim nothing.
   - **Otherwise, per score,** by the headline's permutation test (D-11):
@@ -266,7 +266,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
     - otherwise: inconclusive. Report the AUROC, its p and its interval, and claim nothing.
   - Limits: one rollout per scenario, and outcomes vary between runs (T1), which pulls every AUROC towards 0.5. With only 10 tasks the interval is approximate. Two base tasks share a scene, so holding one out is not a fully unseen scene. A simulator crash ends its shard; the finished episodes stay on disk.
 
-**Gate T4:** 4.1 to 4.3, 4.5 and 4.6 have a reviewer PASS; 4.4 is judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge.
+**Gate T4:** 4.1 to 4.3, 4.5 and 4.6 have a reviewer PASS; 4.4 is judged by the rule above, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-26.**
 
 **Not in T4.** Lead time: D-10 asks for it from the held-out alarm, but it needs the irrecoverable-failure rule (DESIGN phase step 4), which does not exist. T4 reports the first-alarm step only. The simulator state is logged every step, so the rule can probably be applied to this run later without new rollouts (unverified: object positions must first be mapped to columns of the state). Also not in T4: the trained feature probe (phase step 5), which needs this run's data; repeated rollouts per scenario; a simulator that keeps running while the policy computes, which changes what success means and would be its own experiment; U1; any change to the hooks beyond the clock reads of 4.5, the oracle, the validity gate, the splits or the exam.
 

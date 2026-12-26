@@ -2,11 +2,83 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-26: E1: one of three monitor scores predicts failure, weakly
+
+Dated by the day the output was judged.
+
+**Run.** CLUSTER CHECK T4/4.4 block C, `rollout.sbatch`, job 56791858 (TAG `e1_full`) at `af9d617` with no uncommitted changes: all 663 usable LIBERO-10 loop-pool scenarios, one rollout each, 2 shards, K=4, `n_action_steps=10`, seed 1000, NVIDIA B200. All 663 episodes are complete and valid.
+
+**Verdict by the rule fixed before the run (PLAN 4.4, D-11).** Matched time is step 150. The threshold is p < 0.05 / 3 = 0.01667.
+
+| Score | Headline AUROC | p | Verdict |
+| --- | --- | --- | --- |
+| inconsistency | 0.622 | 0.00095 | predicts failure beyond elapsed time, perturbation family and task, on the tasks the policy sometimes solves (8 of 10 base tasks contribute) |
+| disagreement | 0.563 | 0.08405 | inconclusive, claim nothing |
+| feature drift | 0.453 | 0.20244 | inconclusive, claim nothing |
+
+**The alarm is weak.** Held-out alarm at alpha 0.1, unseen-task row:
+
+| Score | Failures caught | Warned before step 350 | False alarms |
+| --- | --- | --- | --- |
+| inconsistency | 115/538 21% (18% to 25%) | 87/538 16% (13% to 20%) | 14/125 11% (7% to 18%) |
+| disagreement | 163/538 30% (27% to 34%) | 119/538 22% (19% to 26%) | 12/125 10% (6% to 16%) |
+| feature drift | 45/538 8% (6% to 11%) | 37/538 7% (5% to 9%) | 14/125 11% (7% to 18%) |
+
+The timestep baseline catches every failure, but only from about step 390, so it warns of none before step 350.
+
+**A simple baseline separates outcomes at least as strongly, in the direction not assumed.** Action norm was set up as "larger = failure" and scored 0.334 (p 0.00005): in these tasks, failing episodes had the smaller commanded actions. Read the other way it is 0.666, above inconsistency's 0.622; the two were not tested against each other. The direction was seen in this data, so this is a hypothesis for new data, not a result.
+
+**Success by family.** Language 1/184 1% (0% to 3%); Light 29/71 41% (30% to 52%); Objects layout 50/200 25% (20% to 31%); Robot start state 45/208 22% (17% to 28%); All 125/663 19% (16% to 22%).
+
+**Time and stalls (descriptive).** No failure was a stall (0/538, 0% to 1%), by commanded motion only. 25 of 125 successes (20%) became stable at step 350 or later, against 4 of 66 in T1 and T3, so step 350 is a poorer "overdue" line than those runs suggested. Policy calls took 37% of elapsed time; median time to success was 20.6 s.
+
+**Limits.** One rollout per scenario. The verdict says nothing about the two tasks never solved, or about a new task. No lead time: the irrecoverable-failure rule does not exist.
+
+## 2026-12-24: E1 proving run: the job and the analyses work on the real stack (pipeline check)
+
+**Run.** CLUSTER CHECK T4/4.4 block B, `rollout.sbatch` at `af9d617` with no uncommitted changes (jobs 56789428 and 56789429): the same 16 loop-pool scenarios from LIBERO-10 with K=4 (`e1_prove`) and K=1 (`e1_prove_k1`), 2 shards each, `n_action_steps=10`, seed 1000, NVIDIA L4. This is not an E1 result: 16 valid episodes per run, where the rule needs 597.
+
+**What came out.** All 32 episodes are complete and valid, and both runs hold the same 16 ids. The control frequency is 20 Hz in every episode. Stable success was 2/16 in each run (12%, 3% to 36%). A resubmitted shard refused to start and left the earlier files unchanged.
+
+| | K=4 | K=1 |
+| --- | --- | --- |
+| Median time per policy call | 0.253 s (776 calls) | 0.210 s (779 calls) |
+| Median time between steps without a call | 0.0048 s | 0.0049 s |
+| Share of elapsed time on policy calls | 34% | 30% |
+| Median time to success (n=2) | 19.67 s | 19.66 s |
+
+**Reading.** The monitor's three extra samples add about 0.04 s to a policy call on this GPU. The simulator stood still during the calls. No failure was a stall (0/14 in each run, 0% to 22%), again by commanded motion only.
+
 ## 2026-12-24: code change for T4, E1 is judged within perturbation family and base task (D-11)
 
 !! BREAKS COMPARABILITY: E1's headline is from now on the time-matched AUROC within each family and base task, averaged by success-failure pairs. It is not comparable with the naive or pooled time-matched AUROC that stood for E1 before, which `analyze_monitor.py` still prints and computes as before. No earlier E1 number is in use.
 
 `analyze_monitor.py` adds the headline with a permutation p and, for the three scores, the verdict of PLAN T4 4.4; AUPRC; a family baseline (in-sample, so flattering) and an action-norm baseline (L2 norm of the executed action, higher = failure). A log with one outcome only no longer exits with an error. The held-out alarm's numbers do not change. Checked on the laptop only, on hand-made logs; no real log has been through it.
+
+## 2026-12-24: T4 check on the finished T1 and T3 logs: no failure is a stall (exploratory)
+
+**Run.** `scripts/analyze_time.py` (branch `rq-t4-e1-rerun`; the user was given `b10ded2`, the hash was not pasted back) on `outputs/hook_check/t1_n100/hooked`, `outputs/search/t3_full/uniform` and `outputs/search/t3_full/adversary`. No new rollouts. Protocol as in the T1 and T3 entries. Some scenarios appear in more than one of the three logs, so they are not independent.
+
+**Stalls.** None of the 434 failures (82, 165 and 187) had 50 steps in a row with a commanded arm translation of at most 0.1, and none of the 66 successes did (T1 0/82, 0% to 4%; uniform 0/165, 0% to 2%; adversary 0/187, 0% to 2%). By this measure the policy fails while moving, not by stopping. It is the motion the policy asked for, not whether the arm moved. The installed source confirms the measure: the controller is `OSC_POSE` and LeRobot's default control is relative.
+
+**Overdue.** 4 of 66 successes became stable at step 350 or later (steps 360, 361, 426 and 462), each exactly 9 steps after first reaching the goal.
+
+**A first look at the alarms, seen before the E1 run.** Held-out alarms at alpha 0.1, warnings before step 350, unseen-task row:
+
+| Log | Detector | Failures warned | False alarms before step 350 |
+| --- | --- | --- | --- |
+| T1 | disagreement | 11/82 (8% to 22%) | 1/18 (1% to 26%) |
+| T1 | inconsistency | 9/82 (6% to 20%) | 2/18 (3% to 33%) |
+| T1 | feature drift | 9/82 (6% to 20%) | 2/18 (3% to 33%) |
+| T1 | timestep | 10/82 (7% to 21%) | 1/18 (1% to 26%) |
+| T3 uniform | disagreement | 52/165 (25% to 39%) | 3/35 (3% to 22%) |
+| T3 uniform | inconsistency | 19/165 (7% to 17%) | 2/35 (2% to 19%) |
+| T3 uniform | feature drift | 8/165 (2% to 9%) | 6/35 (8% to 33%) |
+| T3 uniform | timestep | 34/165 (15% to 27%) | 5/35 (6% to 29%) |
+
+Most rates are close to the false-alarm rate or to the clock's. Disagreement in the T3 uniform arm is the only one that stands out, and T1 does not show it as clearly. The adversary arm is left out of the table: 61.5% of it is Language. These are small, exploratory numbers, not controlled for family or task, and not an E1 result.
+
+**What it means for E1.** The verdict rule (D-11, PLAN 4.3 and 4.4) was fixed and committed before these numbers were seen, and must not be changed because of them. E1 runs the same scenarios again with the same eval seed, so these logs are not independent evidence for or against its result.
 
 ## 2026-12-24: code change for T4, the log records how long the policy takes to act
 

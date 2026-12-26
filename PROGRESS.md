@@ -10,11 +10,11 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-26)
 
-- **Resume here:** T0 to T4 are merged into `main`. No task is in progress. The next task needs the user's choice: see "Proposed" below.
-- **Not pushed:** `main` is ahead of `origin/main` since `fdc90ab`, the T4 merge included. Push only when the user asks.
+- **Resume here:** T0 to T4 are merged into `main`. No task is in progress and no worktree is open. Nothing below is approved yet: ask the user which item under "Proposed" to start. The orchestrator suggested item 4 (lead time) first, because it builds on the E1 logs that already exist; its first step is to find which columns of the logged simulator state hold object positions.
+- **E1 in one line (T4, 2026-12-26):** at step 150, inconsistency predicts failure (AUROC 0.622, 0.559 to 0.698, p 0.00095); disagreement and feature drift are inconclusive. As an alarm it is weak (21% of failures caught at 11% false alarms). Action norm also separates outcomes, in the direction not assumed; that is a hypothesis for new data, and it was not tested against inconsistency.
 - **The E1 verdict rule (D-11, PLAN 4.3 and 4.4) is frozen.** Held-out alarm rates on the T1 and T3 logs were seen on 2026-12-24, after the rule was committed (RESULTS 2026-12-24). Do not change it because of any number.
 - **LeRobot facts from the user's source reads (2026-12-24):** `control_freq` is at `LiberoEnv._env.env.control_freq`, default 20; `_env` is created lazily, and the hooks read it after the reset that creates it (reviewer, 4.6); the controller is `OSC_POSE` with relative control.
-- **Pushed:** `main` (2026-12-24, with this note), `rq-t4-e1-rerun` (at `af9d617`, 2026-12-24, all build steps), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`) `rq-t2-language` (at `9c4a02e`) and `rq-t3-e2-rerun` (at `830d260`). The user's cluster clone is on `rq-t4-e1-rerun` (`b10ded2`, by the commands given).
+- **Pushed:** `main` at `b9e01ee` (2026-12-26, user's request; all T4 code and results). The commit that saves this note came after that push. Task branches: `rq-t4-e1-rerun` (at `af9d617`), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`), `rq-t2-language` (at `9c4a02e`) and `rq-t3-e2-rerun` (at `830d260`). The user's cluster clone was last on `rq-t4-e1-rerun` at `af9d617`; the commands to move it to `main` were given on 2026-12-26, not confirmed as run.
 - Code base: `3d1e6be` on `main` (T4 merged 2026-12-26), 473 tests in about 56 s on a quiet laptop and up to 69 s on a busy one, so the suite is at the one-minute limit (ENGINEERING §3.2); the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
 - **Cluster:** T1 (2026-12-23) found no effect of the hooks on 100 paired scenarios: 23/100 touched unhooked, 19/100 hooked, difference -4 points (-13 to +5). Stable success is 18/100. All E1 and E2 results before T1 are discarded; both have been rerun (E2 in T3, E1 in T4).
@@ -33,13 +33,14 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Done:** T4 — the E1 rerun (PLAN T4), user, 2026-12-24. Branch `rq-t4-e1-rerun`. Ids 1401 and 1292 left out (settles U6 for E1); all 663 scenarios run. Steps 4.1, 4.2, 4.3, 4.5 and 4.6 committed (head `af9d617`). Block B passed 2026-12-24 (jobs 56789428 and 56789429); block C 2026-12-26 (job 56791858): inconsistency predicts failure, disagreement and feature drift inconclusive (RESULTS). Gate T4 met. **Merged into `main` 2026-12-26** (user's OK; fast-forward to `3d1e6be`, 473 tests). The reviewer AUDIT failed twice on the wording of the E1 entry, never on code, then passed on the third try with the user's yes. Worktree removed after the merge.
 
-**Proposed, waiting for the user's yes** (none started; user, 2026-12-24: no new tasks in that session):
+**Proposed, waiting for the user's yes** (none started):
 
 1. **Speed up the test suite.** It is at the one-minute limit. The slowest tests run a job script end to end, mostly importing torch once per fake job.
 2. **Two test gaps left by the 4.3 review** (the code is right today): no `main()` case has 596 valid episodes plus invalid ones, which must give "pipeline check"; and no test tells "touched the goal once" from stable success in `analyze_monitor.py`, because its test logs use a hold of 1.
 3. **A simulator that keeps running while the policy computes** (the user's question, 2026-12-24). It changes what success means, so it would be its own experiment.
-4. **An irrecoverable-failure rule**, needed for the lead time D-10 asks for. It needs object positions mapped to columns of the logged state.
-5. **AUPRC for E1.** DESIGN lists it beside AUROC, and the RESULTS entry has none. First check whether the saved `e1_full` analysis output holds it.
+4. **An irrecoverable-failure rule and recovery time**, needed for the lead time D-10 asks for. Today, extra steps spent recovering are counted in the elapsed time but not labelled, and "stalled" looks at commanded motion only. It needs object positions mapped to columns of the logged state.
+5. **AUPRC for E1.** DESIGN lists it beside AUROC, and the RESULTS entry has none. First check whether the saved `e1_full` analysis output holds it (on the cluster; the user has to look).
+6. **E0: reproduce the published SmolVLA numbers** (DESIGN, E0). It needs its own cluster run on the four standard suites; the E1 rollouts cannot stand in for it.
 
 ## Open questions for the user
 
@@ -83,6 +84,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | 2026-12-22 | No cluster runs since 2026-12-02. |
 | 2026-12-24 | U2: E1's alarm is judged by leaving one base task out, with a same-task row beside it, a family-only baseline and within-family AUROC (D-10). |
 | 2026-12-24 | E1's verdict compares within family and base task, with a permutation test (D-11). |
+| 2026-12-26 | T4 merged into `main` and pushed, after a third review the user approved. |
 | 2026-12-24 | T4 approved: 663 scenarios, defective ids 1401 and 1292 left out of E1. |
 
 ## Step log

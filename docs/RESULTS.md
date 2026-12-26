@@ -30,7 +30,7 @@ The timestep baseline catches 538/538 failures (99% to 100%) with 13/125 false a
 
 **Success by family.** Language 1/184 1% (0% to 3%); Light 29/71 41% (30% to 52%); Objects layout 50/200 25% (20% to 31%); Robot start state 45/208 22% (17% to 28%); All 125/663 19% (16% to 22%).
 
-**Time and stalls (descriptive).** No failure was a stall (0/538, 0% to 1%), by commanded motion only. 25 of 125 successes, 20% (14% to 28%), became stable at step 350 or later, against 4 of 66, 6% (2% to 15%), in T1 and T3. The two intervals just overlap and the runs drew different scenarios, so step 350 may be a poorer "overdue" line than those runs suggested. Policy calls took 37% of elapsed time; median time to success was 20.6 s.
+**Time and stalls (descriptive).** No failure was a stall (0/538, 0% to 1%), by commanded motion only. 25 of 125 successes, 20% (14% to 28%), became stable at step 350 or later, against 4 of 66, 6% (2% to 15%), in T1 and T3. The two intervals just overlap. T1 and T3 ran only parts of this pool, with a different family mix, and share some scenarios with each other, so their 66 successes are not all independent. Step 350 may be a poorer "overdue" line than those runs suggested. Policy calls took 37% of elapsed time; median time to success was 20.6 s.
 
 **Limits.** One rollout per scenario. The verdict says nothing about the two tasks never solved, or about a new task. No lead time: the irrecoverable-failure rule does not exist.
 

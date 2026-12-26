@@ -293,7 +293,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 - [C] **5.1 Read the simulator source (user, no GPU).** Done 2026-12-26; findings in PROGRESS, nothing breaks D-12. The orchestrator supplies read-only commands. They settle: what `get_sim_state` returns and in what order; how to get a joint's position address; how a scenario's goal and its objects are listed; the name of the table and where its top surface is, in each of the LIBERO-10 scenes; that no LIBERO-10 goal lies below it; whether an environment can be built without rendering. **Any answer that breaks the rule above comes back to the user before 5.2.**
 
-- [ ] **5.2 A script maps object names to state columns.**
+- [x] **5.2 A script maps object names to state columns.**
   - New `scripts/hpc/map_objects.py`, run on the cluster. For each scenario in a finished log it builds the environment once, without a policy, and writes one JSON row: scenario key, state width, goal, and for each goal object its name, first column and table-top height. The log is only read; the map goes to a new file (I7).
   - It proves its own map: it loads logged states into the simulator, compares each object's position there with the mapped columns, and re-evaluates the goal against the logged `raw_success`.
   - It stops on: a state width that differs from the model's, a goal object with no free joint that is not a known fixture, a goal object that starts more than 5 cm below its table top (the height or the origin is not what D-12 assumes), a scenario that cannot be built, an output file that exists.

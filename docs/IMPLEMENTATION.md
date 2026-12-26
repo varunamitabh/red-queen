@@ -8,11 +8,12 @@ How the code is organised, what each part does, and where the build differs from
 2. [The library](#the-library)
 3. [Scripts](#scripts)
 4. [Episode log format](#episode-log-format)
-5. [Evaluation protocol](#evaluation-protocol)
-6. [Cluster environment](#cluster-environment)
-7. [Tests](#tests)
-8. [Differences from the design](#differences-from-the-design)
-9. [Not built yet](#not-built-yet)
+5. [Object map](#object-map)
+6. [Evaluation protocol](#evaluation-protocol)
+7. [Cluster environment](#cluster-environment)
+8. [Tests](#tests)
+9. [Differences from the design](#differences-from-the-design)
+10. [Not built yet](#not-built-yet)
 
 ## How a run flows through the code
 
@@ -34,6 +35,7 @@ flowchart TD
     L --> Sum[summarize_rollouts.py]
     L --> A[analyze_monitor.py: E1]
     L --> At[analyze_time.py: E1, description]
+    L --> Mo[scripts/hpc/map_objects.py: T5]
     L --> A2[analyze_search.py: E2]
     L -. outcomes, adversary arm only .-> Ad
 ```
@@ -212,6 +214,7 @@ A threshold needs at least 9 calibration successes at alpha 0.1. With fewer, the
 | `rollout.sbatch` | Logged rollouts over a SLURM job array; its rows are marked `experiment` E1. Settings by environment variable: `NSHARDS` (shards in the whole run; required for an array job, 1 without one; `SLURM_ARRAY_TASK_COUNT` is not used, so one shard can be resubmitted alone), `SPLIT`, `N` (over all shards, or `all`), `SEED` (which ids), `EVAL_SEED` (`lerobot-eval --seed`, default 1000), `NAS` (n_action_steps), `K` (chunks per call), `TAG`; the hold is fixed at 10. The draw uses `--drop-defective`. Array task i writes `$RQ_OUT/rollouts/$TAG/shard<i>/` with `ids.json`, `variants.tsv`, `run.txt` (directories, commits, settings) and the logs, and refuses to start if that directory exists, even empty. A shard index outside `NSHARDS`, a non-array job with `NSHARDS` above 1 and an empty shard stop it before the directory is made. Nothing compares the settings of the shards of one `TAG`, apart from `check_logs.py` on the `TAG` directory comparing their eval seeds. |
 | `hook_check.sbatch` | T1. The same loop-pool ids run twice, without hooks and then with them (K=4, stable steps 10), with identical `lerobot-eval` flags (`n_action_steps` 10, batch size 1, one `--seed`). The ids are drawn once into `ids.json`, and `run.txt` records the directory the job ran in (physical path), the commit, the LeRobot commit and both seeds. Settings by environment variable: `N` (default 100), `SAMPLE_SEED` (which ids, default 1), `EVAL_SEED` (rollout seed, default 1000), `TAG`; the rest of the protocol is fixed in the script. Writes to `$RQ_OUT/hook_check/$TAG` (with a timestamp appended if that exists). A failed arm stops the job; after both arms it runs `check_logs.py` on the hooked one and then `compare_hooks.py`, and exits non-zero if either failed. |
 | `language_check.sbatch` | T2. The same Language variants run twice, both hooked (K=4, stable steps 10, `n_action_steps` 10, batch size 1, one `--seed`): arm `reworded` with the default protocol, arm `original` with `--original-language` added. The ids are drawn once, before the run directory is made, and saved in `ids.json`; `run.txt` records the directory, commits and seeds. Settings by environment variable: `N` (scenarios per arm, default 60), `SAMPLE_SEED` (default 1), `EVAL_SEED` (default 1000), `TAG`. Writes to `$RQ_OUT/language_check/$TAG` (with a timestamp appended if that exists). A failed arm stops the job; after both arms it runs `check_logs.py` on each and then `compare_language.py`, and exits non-zero if any failed. |
+| `map_objects.py` | T5. Run by hand on a cluster node, without a policy or a GPU: `python scripts/hpc/map_objects.py <rollout dir> --out <map file>`. For every valid episode under the directory it builds the scenario's environment once, without rendering, from the task file of the suite's task at the logged 0-based index (another task name there stops it), and finds where each goal object sits in the logged `state` (see [Object map](#object-map)). It proves the map by replaying logged states in the simulator. Invalid rows are left out and counted. It prints per scenario the objects, their columns, the fixtures the goal names and the seconds taken; no drop counts, and no object heights unless the start check fails. It stops, writing no map, on: an existing output file, no valid episode, a missing `.npz`, a scenario that appears twice, a log without one state per step, a scenario that cannot be built, another state width than the model's, a goal argument that belongs to no object or fixture, a goal object without a free joint or starting more than 5 cm below its table top, a position off by more than 0.1 mm, or goal agreement under 99% of all checked states. That it runs against the real LIBERO-plus is unverified until CLUSTER CHECK T5/5.3. |
 | `search.sbatch` | E2. Settings by environment variable: `ROUNDS`, `BATCH` (episodes per arm per round), `SEED` (the samplers), `EVAL_SEED` (`lerobot-eval --seed`, default 1000), `NAS`, `K`, `SUITE`, `ARMS`, `TAG`. Checks the logs of every arm and runs the E2 analysis when the search finishes, then exits non-zero if any arm's check failed. |
 | `search.py` | The E2 search loop: both arms, one process, alternating rounds (see below). |
 | `run_eval.py` | `lerobot-eval` with the project's protocol applied in-process (see below). With `--log-dir`, a `--seed=N` among the forwarded arguments is recorded on every row as `eval_seed`, and `--experiment NAME` as `experiment`. |
@@ -237,6 +240,21 @@ and appends one JSON row to `episodes.jsonl` with:
 - the scenario: `suite`, `task_index`, `task_name`, `instruction`, `init_state_id`;
 - the timing setting: `control_freq` (environment steps per simulated second) and `gpu`. Rows written before 2026-12-24 lack both;
 - the outcome: `steps`, `n_calls`, `success` (stable), `first_success_step`, `stable_step`, `valid`, `invalid_reasons`, `wall_s`.
+
+## Object map
+
+`map_objects.py` writes one JSON row per scenario, in `(suite, task_index)` order:
+
+| Field | Contents |
+| --- | --- |
+| `suite`, `task_index`, `task_name` | As on the episode's row; the index is 0-based |
+| `state_width` | Columns of `state` for this scenario: time, joint positions, joint velocities |
+| `goal` | The parsed goal, a list of `[predicate, argument, ...]` |
+| `objects` | One `{name, column, table_top}` per movable object the goal names, receiving ones included: `state[:, column:column+3]` is its position, `table_top` the height in metres of its table (the built scene's `workspace_offset`) |
+
+A goal argument that names a region belongs to the object or fixture whose name it starts with. Fixtures have no free joint and are not listed. The map differs between variants of one base task (an extra object shifts the columns). It is written once, after every check has passed (under `<map file>.partial` first), so the named file is never a partial map.
+
+The replay loads the first, last and evenly spaced logged states of each episode, and both states of every `raw_success` flip, into the simulator. Each object's position there must equal the mapped columns, and the goal evaluated again should equal `raw_success`. Fixtures are not part of the state (inferred, not read): a replayed goal that involves one uses wherever this build put it.
 
 ## Evaluation protocol
 
@@ -272,7 +290,7 @@ A Hugging Face token is optional. If `$RQ_ROOT/.hf_token` exists, `env.sh` expor
 
 ## Tests
 
-`pytest -q` runs the suite (473 tests on 2026-12-24) in about 55 s, with no simulator or GPU. The hook tests import torch (D-08). They cover:
+`pytest -q` runs the suite (499 tests on 2026-12-26) in about 55 s, with no simulator or GPU. The hook tests import torch (D-08). They cover:
 
 - statistics against known values (Wilson, McNemar, AUROC with ties);
 - the monitor scores, and that the timestep cheat looks perfect naively and scores chance when time-matched;
@@ -288,6 +306,7 @@ A Hugging Face token is optional. If `$RQ_ROOT/.hf_token` exists, `env.sh` expor
 - per-step score series, including episodes with no policy calls;
 - the E2 claim against a simulated oracle: more failures than uniform sampling when one cell is harder, no edge when all cells are equally hard, no budget spent on cells the gate rejects;
 - the timing (`tests/test_t4_think_time.py`): known `think_s` per step with a hand-driven clock, across two episodes and a crashed step, with the step, reset and file-write time left out; the control frequency and GPU name on the row, the stop when the frequency cannot be read, unchanged calls on the environment, `check_logs.py` on each way the fields can be missing or wrong, and a `rollout.sbatch` run with K=1 that passes its check and is refused by `analyze_monitor.py`. The control-frequency attribute path is unverified;
+- the object map (`tests/test_t5_map.py`), against a fake LIBERO-plus built from the user's source read of 2026-12-26 (its unverified parts are named at the end of this item): two variants of one base task get different columns, a map off by one column and a state of another width stop it, goal objects from region names, the free-joint and start-height checks, the 99% goal boundary and the count among logged successes, the flip states, a non-finite logged position, seed 0 before each build, and no map after any failure, a failed write included. Unverified until CLUSTER CHECK T5/5.3: a no-render build and `close()`; the benchmark calls and where `get_libero_path` and `ControlEnv` are imported from; that the logged `task_name` is exactly the suite task's `name`; the shape of `parsed_problem`'s `objects` and `fixtures` (seen only as `.items()` with a list per key), the table being among the fixtures, and `objects_dict` and `obj_body_id` using the same names; that a region's name begins with its owner's; that the body's position is its free joint's first three values; numpy integers as joint addresses; fixtures being outside the state; the same joint order as in the environment that wrote the log (only the goal agreement can see a difference); `check_success()` judging a loaded state alone; 0.41 being the top surface of the living room table; and placement drawing from numpy's global generator (from memory);
 - the hooks' termination rule against a fake `LiberoEnv` (a success has to hold, LIBERO's first-frame `done` does not end the episode) and the guard against a LeRobot revision that resets inside `step`.
 
 - the K-sample patch of `sample_actions` and the feature capture, against fakes of `VLAFlowMatching` and `SmolVLMWithExpertModel` (`tests/test_t0_hooks_policy.py`): inputs repeated K times along the batch axis, sample 0 returned, a `(K, horizon, action_dim)` chunk logged with the dimension taken from the action feature, the feature equal to the mean-pooled prefix output with only the prefix call captured, a call with no captured feature raising, and `install()` with another `k_samples` raising. The fakes encode how SmolVLA's `forward` is called and what it returns, which is unverified until a cluster run (PROGRESS "Unverified assumptions").

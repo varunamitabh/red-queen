@@ -10,7 +10,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-26)
 
-- **Resume here:** T0 to T4 are merged into `main`. No task is in progress and no worktree is open. Nothing below is approved yet: ask the user which item under "Proposed" to start. The orchestrator suggested item 4 (lead time) first, because it builds on the E1 logs that already exist; its first step is to find which columns of the logged simulator state hold object positions.
+- **Resume here:** T0 to T4 are merged into `main`. T5 (lead time, PLAN T5) was approved on 2026-12-26 and waits for step 5.1, a source read by the user on the cluster. No worktree is open; create `t5-lead-time` when 5.2 starts. Do not start 5.2 until the 5.1 answers are in and none of them breaks D-12.
 - **E1 in one line (T4, 2026-12-26):** at step 150, inconsistency predicts failure (AUROC 0.622, 0.559 to 0.698, p 0.00095); disagreement and feature drift are inconclusive. As an alarm it is weak (21% of failures caught at 11% false alarms). Action norm also separates outcomes, in the direction not assumed; that is a hypothesis for new data, and it was not tested against inconsistency.
 - **The E1 verdict rule (D-11, PLAN 4.3 and 4.4) is frozen.** Held-out alarm rates on the T1 and T3 logs were seen on 2026-12-24, after the rule was committed (RESULTS 2026-12-24). Do not change it because of any number.
 - **LeRobot facts from the user's source reads (2026-12-24):** `control_freq` is at `LiberoEnv._env.env.control_freq`, default 20; `_env` is created lazily, and the hooks read it after the reset that creates it (reviewer, 4.6); the controller is `OSC_POSE` with relative control.
@@ -33,12 +33,14 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 **Done:** T4 — the E1 rerun (PLAN T4), user, 2026-12-24. Branch `rq-t4-e1-rerun`. Ids 1401 and 1292 left out (settles U6 for E1); all 663 scenarios run. Steps 4.1, 4.2, 4.3, 4.5 and 4.6 committed (head `af9d617`). Block B passed 2026-12-24 (jobs 56789428 and 56789429); block C 2026-12-26 (job 56791858): inconsistency predicts failure, disagreement and feature drift inconclusive (RESULTS). Gate T4 met. **Merged into `main` 2026-12-26** (user's OK; fast-forward to `3d1e6be`, 473 tests). The reviewer AUDIT failed twice on the wording of the E1 entry, never on code, then passed on the third try with the user's yes. Worktree removed after the merge.
 
-**Proposed, waiting for the user's yes** (none started):
+**In progress:** T5 — lead time and recovery time (PLAN T5), approved by the user 2026-12-26. Next: 5.1, the source read (user). Then 5.2 (builder), 5.3 (user), 5.4 (builder), 5.5 (user).
+
+**Proposed, waiting for the user's yes** (none started; item 4 is now T5):
 
 1. **Speed up the test suite.** It is at the one-minute limit. The slowest tests run a job script end to end, mostly importing torch once per fake job.
 2. **Two test gaps left by the 4.3 review** (the code is right today): no `main()` case has 596 valid episodes plus invalid ones, which must give "pipeline check"; and no test tells "touched the goal once" from stable success in `analyze_monitor.py`, because its test logs use a hold of 1.
 3. **A simulator that keeps running while the policy computes** (the user's question, 2026-12-24). It changes what success means, so it would be its own experiment.
-4. **An irrecoverable-failure rule and recovery time**, needed for the lead time D-10 asks for. Today, extra steps spent recovering are counted in the elapsed time but not labelled, and "stalled" looks at commanded motion only. It needs object positions mapped to columns of the logged state.
+4. **An irrecoverable-failure rule and recovery time**, needed for the lead time D-10 asks for. Today, extra steps spent recovering are counted in the elapsed time but not labelled, and "stalled" looks at commanded motion only. It needs object positions mapped to columns of the logged state. **Approved 2026-12-26 as T5.**
 5. **AUPRC for E1.** DESIGN lists it beside AUROC, and the RESULTS entry has none. First check whether the saved `e1_full` analysis output holds it (on the cluster; the user has to look).
 6. **E0: reproduce the published SmolVLA numbers** (DESIGN, E0). It needs its own cluster run on the four standard suites; the E1 rollouts cannot stand in for it.
 
@@ -71,6 +73,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | `lerobot-eval` prints and applies the seed `rollout.sbatch` passes | T4/4.1 | printed: closed 2026-12-24, T4/4.4 block B (`'seed': 1000` in `eval.log`). That it is applied rests on the T3 evidence in the row above on `--seed` |
 | The control frequency is at `LiberoEnv._env.env.control_freq` (expected 20 Hz) | T4/4.5; a wrong path stops every hooked job at its first reset | path confirmed 2026-12-24 by the user's read of the installed source (part 0): `libero.py:303-313` creates `OffScreenRenderEnv(control_freq=self.control_freq)` on first use and assigns it to `self._env`; default 20; robosuite `base.py:119` stores it. Closed 2026-12-24: T4/4.4 block B logged 20.0 in all 32 episodes |
 | The first three action values are the arm's relative translation command | the stalled rule (T4/4.6) | closed 2026-12-24 (user's source read): controller `OSC_POSE`, LeRobot default `relative`, which sets `use_delta = True` |
+| The logged state is time, then joint positions, then joint velocities, and an object is a free joint; no LIBERO-10 goal lies below its table top | T5: the object map and D-12 | open: T5/5.1 source read, then the replay in T5/5.3 |
 | One extra `check_success()` at reset does not change the episode | validity gate | open (U1) |
 
 ## Decisions already made by the user (do not re-ask)
@@ -85,6 +88,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | 2026-12-24 | U2: E1's alarm is judged by leaving one base task out, with a same-task row beside it, a family-only baseline and within-family AUROC (D-10). |
 | 2026-12-24 | E1's verdict compares within family and base task, with a permutation test (D-11). |
 | 2026-12-26 | T4 merged into `main` and pushed, after a third review the user approved. |
+| 2026-12-26 | T5 approved, with the off-the-table rule only (D-12). |
 | 2026-12-24 | T4 approved: 663 scenarios, defective ids 1401 and 1292 left out of E1. |
 
 ## Step log

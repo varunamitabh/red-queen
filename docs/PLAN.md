@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.12 (2026-12-24). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.14 (2026-12-26). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -270,6 +270,63 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **Not in T4.** Lead time: D-10 asks for it from the held-out alarm, but it needs the irrecoverable-failure rule (DESIGN phase step 4), which does not exist. T4 reports the first-alarm step only. The simulator state is logged every step, so the rule can probably be applied to this run later without new rollouts (unverified: object positions must first be mapped to columns of the state). Also not in T4: the trained feature probe (phase step 5), which needs this run's data; repeated rollouts per scenario; a simulator that keeps running while the policy computes, which changes what success means and would be its own experiment; U1; any change to the hooks beyond the clock reads of 4.5, the oracle, the validity gate, the splits or the exam.
 
+## T5: Lead time, when is a failure past saving, and was there a warning before it? (worktree `t5-lead-time`, branch `rq-t5-lead-time`, from `main`) — APPROVED 2026-12-26
+
+**Why.** DESIGN E1 and D-10 ask for lead time: steps from the first alarm to the step where the failure can no longer be recovered, never to the episode's end. That step has no definition yet. T5 defines it from the logged simulator state and applies it to the finished E1 run (`e1_full`, 538 failures, 125 successes). No new rollouts and no GPU time.
+
+**What the logs hold** (code survey, 2026-12-26).
+
+- `state[t]` is the flattened simulator state after action t, in the same instant as `raw_success[t]`. No row holds object names, goals or column positions, and the state at reset is not saved.
+- Expected layout, inferred and unverified: time, then joint positions, then joint velocities. An object is a free joint: 3 position values and 4 rotation values.
+- Objects Layout variants may add objects and so shift the columns. The map is therefore built per scenario, never per base task.
+- The laptop has no simulator source and no task files, so the map has to be built on the cluster.
+
+**The rule, to be fixed before anyone looks at an object position (D-12).**
+
+- **Irrecoverable step:** the first step t at which the centre of any goal object is below the top surface of the table it started on. A goal object is a movable object named in the scenario's goal. The arm works above the table and no LIBERO-10 goal is believed to lie below it (5.1 checks this), so such an object is out of play.
+- It reads only the current state, not later steps or the outcome. It has no tuned threshold.
+- **It is a lower bound.** Most failures may never meet it: a policy that keeps missing the grasp until time runs out has not made the task impossible. Those are reported as "never shown irrecoverable", with their count, and get no lead time. Running out of time is never counted as irrecoverable, since that would bring the clock back in (P5).
+- Not covered, and named in the output: an object on the table but out of reach, toppled, or wedged; anything about doors, drawers and knobs.
+- **Lead time** = irrecoverable step minus first-alarm step. The alarm at step t is computed before action t and `state[t]` is read after it, so a lead of 0 or less counts as no warning.
+
+**Recovery time (description only, never in a verdict).** A lift is at least 10 steps in a row with a goal object 3 cm or more above its height at step 0. A recovery is a lift that ends and is followed by another lift of the same object; its length is the steps between the two. This labels dropped-and-regrasped time. It misses failed grasps that never lifted the object, and drops onto something 3 cm high or more. The 3 cm and 10 steps are judgement calls, fixed now.
+
+- [ ] **5.1 Read the simulator source (user, no GPU).** The orchestrator supplies read-only commands. They settle: what `get_sim_state` returns and in what order; how to get a joint's position address; how a scenario's goal and its objects are listed; the name of the table and where its top surface is, in each of the LIBERO-10 scenes; that no LIBERO-10 goal lies below it; whether an environment can be built without rendering. **Any answer that breaks the rule above comes back to the user before 5.2.**
+
+- [ ] **5.2 A script maps object names to state columns.**
+  - New `scripts/hpc/map_objects.py`, run on the cluster. For each scenario in a finished log it builds the environment once, without a policy, and writes one JSON row: scenario key, state width, goal, and for each goal object its name, first column and table-top height. The log is only read; the map goes to a new file (I7).
+  - It proves its own map: it loads logged states into the simulator, compares each object's position there with the mapped columns, and re-evaluates the goal against the logged `raw_success`.
+  - It stops on: a state width that differs from the model's, a goal object with no free joint that is not a known fixture, a scenario that cannot be built, an output file that exists.
+  - Files: the script, tests with a fake environment labelled from 5.1, IMPLEMENTATION.
+  - Edge cases and patterns: 0-based against 1-based ids (P7); an extra object that shifts columns; a goal with two objects, or with a fixture only; inferred semantics (P13); silent skips (P8).
+  - Tests: two scenarios of one base task with different columns get different maps; a map off by one column fails the position check; a width mismatch stops it.
+  - Result impact: none. The hooks and the log format do not change.
+  - Checkpoint: the suite passes; §11.6 lint.
+
+- [ ] **5.3 CLUSTER CHECK: build the map (user, no GPU).** First the 16 scenarios of `e1_prove`, which also gives the time per scenario; then all 663. Pass if every scenario is mapped, every checked object position agrees to within 0.1 mm, and the goal agrees with `raw_success` on at least 99% of checked states (logged states are rounded to float32, so contact at the edge may flip). It prints no drop counts, so the rule stays blind.
+
+- [ ] **5.4 The analysis reports lead time and recovery time.**
+  - New `scripts/analyze_lead.py`, taking the log and the map. It reuses the held-out alarms of 4.2 and `conformal.lead_time`, joined by (suite, index), never by position.
+  - Lead time per score and for the timestep baseline, unseen-task row first: failures with an irrecoverable step; how many of them were warned before it, warned too late, never warned, or not judged, with Wilson intervals; the median and range of the lead among those warned; false alarms beside it.
+  - Also printed: irrecoverable failures by family and base task, and the step at which they happen.
+  - Recovery: the share of successes and of failures with at least one recovery, recoveries per episode, median length, and the share of time to success spent on them.
+  - Files: the script, `redqueen/oracle.py` (the rule, since it reads privileged state), tests, IMPLEMENTATION, README, RESULTS.
+  - Edge cases and patterns: irrecoverable at step 0; two objects falling; alarm at the same step; no alarm, stored as nan; a threshold that could not be fitted; a lift of 9 and of 10 steps, or still going at the end; a log scenario missing from the map; no irrecoverable failure at all (P2); the monitor never sees the state (P10).
+  - Tests: hand-made paths with known fall, alarm and lift steps; shuffling the map's rows changes nothing; the scores are identical with and without the map.
+  - Result impact: a new quantity. No earlier number changes meaning, and the E1 verdict (D-11) is untouched.
+  - Checkpoint: the suite passes; §11.6 lint.
+
+- [ ] **5.5 CLUSTER CHECK: lead time on `e1_full` (user, no GPU).** Judged by rules fixed now; the first that applies decides:
+  - **An object comes back above the table after the rule fired, or the episode succeeds:** the rule is wrong. Report no lead time and bring those episodes to the user.
+  - **Fewer than 30 failures with an irrecoverable step:** too few to judge. Report the count, which is itself a finding: these failures are mostly not drops off the table.
+  - **Otherwise:** report the warned share per score beside the timestep baseline's. Give a median lead only for a score that warned at least 10 failures. There is no pass mark and no "better than" claim.
+
+**Expect small numbers.** At this alarm level inconsistency caught 115 of 538 failures and disagreement 163. If 100 failures had an irrecoverable step and the alarms fell on them at the same rate, about 21 and 30 would be caught at all, and fewer in time.
+
+**Gate T5:** 5.2 and 5.4 have a reviewer PASS; 5.1, 5.3 and 5.5 are answered, with the result in RESULTS.md. Then the user decides on the merge.
+
+**Not in T5.** Logging the object map in new rollouts (worth doing before the next large run, but it changes the hooks and the log format); an out-of-reach or toppled rule; the failure-phase taxonomy (phase step 6), which can reuse the map; any change to the monitor, the alarm level, the oracle's success, the validity gate, the splits or the exam.
+
 ## Next tasks (to be planned after T0 and the open questions)
 
 Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). Two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit). `docs/IMPLEMENTATION.md` ("Tests") and a comment in `tests/test_t1_hook_check.py` still call "unhooked success means the predicate fired" unverified; T1/1.3 run A closed it (T1 merge audit). Cleaning leaves a stray "moved" at the end of 187 LIBERO-Goal Objects Layout instructions (for example id 1913), and the test regex misses it; no LIBERO-10 name is affected (T2 research).
@@ -290,3 +347,5 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-24 v0.10: T4 approved.
 - 2026-12-24 v0.11: T4 gains 4.5 (time to act) and 4.6 (failure type, overdue, elapsed time) at the user's request.
 - 2026-12-24 v0.12: T4's verdict compares within family and base task (D-11), before any E1 data.
+- 2026-12-26 v0.13: T5 (lead time and recovery time) proposed.
+- 2026-12-26 v0.14: T5 approved.

@@ -2,6 +2,40 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-26: E1: one of three monitor scores predicts failure, weakly
+
+Dated by the day the output was judged.
+
+**Run.** CLUSTER CHECK T4/4.4 block C, `rollout.sbatch`, job 56791858 (TAG `e1_full`), submitted at `af9d617`: all 663 usable LIBERO-10 loop-pool scenarios, one rollout each, 2 shards, K=4, `n_action_steps=10`, seed 1000, NVIDIA B200. All 663 episodes are complete and valid.
+
+**Verdict by the rule fixed before the run (PLAN 4.4, D-11).** Matched time is step 150. The threshold is p < 0.05 / 3 = 0.01667.
+
+| Score | Headline AUROC | p | Verdict |
+| --- | --- | --- | --- |
+| inconsistency | 0.622 | 0.00095 | predicts failure beyond elapsed time, perturbation family and task, on the tasks the policy sometimes solves (8 of 10 base tasks contribute) |
+| disagreement | 0.563 | 0.08405 | inconclusive, claim nothing |
+| feature drift | 0.453 | 0.20244 | inconclusive, claim nothing |
+
+**The alarm is weak.** Held-out alarm at alpha 0.1, unseen-task row:
+
+| Score | Failures caught | Warned before step 350 | False alarms |
+| --- | --- | --- | --- |
+| inconsistency | 115/538 21% (18% to 25%) | 87/538 16% (13% to 20%) | 14/125 11% (7% to 18%) |
+| disagreement | 163/538 30% (27% to 34%) | 119/538 22% (19% to 26%) | 12/125 10% (6% to 16%) |
+| feature drift | 45/538 8% (6% to 11%) | 37/538 7% (5% to 9%) | 14/125 11% (7% to 18%) |
+
+The timestep baseline catches every failure, but only from about step 390, so it warns of none before step 350.
+
+**A simple baseline separates outcomes at least as strongly, in the direction not assumed.** Action norm was set up as "larger = failure" and scored 0.334 (p 0.00005): in these tasks, failing episodes had the smaller commanded actions. Read the other way it is 0.666, above inconsistency's 0.622; the two were not tested against each other. The direction was seen in this data, so this is a hypothesis for new data, not a result.
+
+**Success by family.** Language 1/184 1% (0% to 3%); Light 29/71 41% (30% to 52%); Objects layout 50/200 25% (20% to 31%); Robot start state 45/208 22% (17% to 28%); All 125/663 19% (16% to 22%).
+
+**Time and stalls (descriptive).** No failure was a stall (0/538, 0% to 1%), by commanded motion only. 25 of 125 successes (20%) became stable at step 350 or later, against 4 of 66 in T1 and T3, so step 350 is a poorer "overdue" line than those runs suggested. Policy calls took 37% of elapsed time; median time to success was 20.6 s.
+
+**Limits.** One rollout per scenario. The verdict says nothing about the two tasks never solved, or about a new task. No lead time: the irrecoverable-failure rule does not exist.
+
+**Not yet confirmed.** The slurm lines showing each shard's commit and that no tracked file was changed: the job id was unset when that check ran.
+
 ## 2026-12-24: E1 proving run: the job and the analyses work on the real stack (pipeline check)
 
 **Run.** CLUSTER CHECK T4/4.4 block B, `rollout.sbatch` at `af9d617` with no uncommitted changes (jobs 56789428 and 56789429): the same 16 loop-pool scenarios from LIBERO-10 with K=4 (`e1_prove`) and K=1 (`e1_prove_k1`), 2 shards each, `n_action_steps=10`, seed 1000, NVIDIA L4. This is not an E1 result: 16 valid episodes per run, where the rule needs 597.

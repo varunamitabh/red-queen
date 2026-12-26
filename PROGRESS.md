@@ -36,7 +36,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 **In progress:** T5 — lead time and recovery time (PLAN T5), approved by the user 2026-12-26. Next: finish 5.1, the source read (user).
   - **5.1, first part, read by the user 2026-12-26 (LIBERO-plus `4976dc3`):** `get_sim_state` is time, qpos, qvel, with no actuator state; `get_joint_qpos_addr` gives a free joint's 7 columns. All 10 base tasks' goals were listed (271 Layout and Light scenarios); every goal place is on the table or on something that stands on it. The movable objects include the receiving ones (plates, basket), not only the ones to carry. Table offsets: kitchen 0.90, study 0.867, living room 0.41.
   - **Still open:** which task file the other 392 scenarios (Language and Robot start state, by count) load; whether 0.41 is the living-room table's top surface; whether an environment builds without rendering; where the installed LeRobot `libero.py` is.
-  - **D-12 at risk:** an object's logged position is its body origin, which need not be its centre. If the origin of a flat object such as a plate is at its base, it rests at table height and the rule could fire with nothing dropped. Proposed fix, waiting for the user: fire at 10 cm below the table top.
+  - **D-12 amended 2026-12-26 (user):** it fires at 10 cm below the table top. An object's logged position is its body origin, which need not be its centre. If the origin of a flat object such as a plate is at its base, it rests at table height and the first version could have fired with nothing dropped.
   - Then 5.2 (builder), 5.3 (user), 5.4 (builder), 5.5 (user).
 
 **Proposed, waiting for the user's yes** (none started; item 4 is now T5):
@@ -92,7 +92,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | 2026-12-24 | U2: E1's alarm is judged by leaving one base task out, with a same-task row beside it, a family-only baseline and within-family AUROC (D-10). |
 | 2026-12-24 | E1's verdict compares within family and base task, with a permutation test (D-11). |
 | 2026-12-26 | T4 merged into `main` and pushed, after a third review the user approved. |
-| 2026-12-26 | T5 approved, with the off-the-table rule only (D-12). |
+| 2026-12-26 | T5 approved, with the off-the-table rule only; the line is 10 cm below the table top (D-12). |
 | 2026-12-24 | T4 approved: 663 scenarios, defective ids 1401 and 1292 left out of E1. |
 
 ## Step log

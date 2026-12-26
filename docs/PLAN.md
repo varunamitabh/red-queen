@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.14 (2026-12-26). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.15 (2026-12-26). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -283,8 +283,8 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **The rule, to be fixed before anyone looks at an object position (D-12).**
 
-- **Irrecoverable step:** the first step t at which the centre of any goal object is below the top surface of the table it started on. A goal object is a movable object named in the scenario's goal. The arm works above the table and no LIBERO-10 goal is believed to lie below it (5.1 checks this), so such an object is out of play.
-- It reads only the current state, not later steps or the outcome. It has no tuned threshold.
+- **Irrecoverable step:** the first step t at which the logged position (body origin) of any goal object is more than 10 cm below the top surface of the table it started on. A goal object is a movable object named in the scenario's goal, receiving objects such as plates and the basket included. The arm works above the table and no LIBERO-10 goal is believed to lie below it (5.1 checks this), so such an object is out of play.
+- It reads only the current state, not later steps or the outcome. The 10 cm is a margin chosen before any data, because an origin can sit at an object's base.
 - **It is a lower bound.** Most failures may never meet it: a policy that keeps missing the grasp until time runs out has not made the task impossible. Those are reported as "never shown irrecoverable", with their count, and get no lead time. Running out of time is never counted as irrecoverable, since that would bring the clock back in (P5).
 - Not covered, and named in the output: an object on the table but out of reach, toppled, or wedged; anything about doors, drawers and knobs.
 - **Lead time** = irrecoverable step minus first-alarm step. The alarm at step t is computed before action t and `state[t]` is read after it, so a lead of 0 or less counts as no warning.
@@ -296,7 +296,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 - [ ] **5.2 A script maps object names to state columns.**
   - New `scripts/hpc/map_objects.py`, run on the cluster. For each scenario in a finished log it builds the environment once, without a policy, and writes one JSON row: scenario key, state width, goal, and for each goal object its name, first column and table-top height. The log is only read; the map goes to a new file (I7).
   - It proves its own map: it loads logged states into the simulator, compares each object's position there with the mapped columns, and re-evaluates the goal against the logged `raw_success`.
-  - It stops on: a state width that differs from the model's, a goal object with no free joint that is not a known fixture, a scenario that cannot be built, an output file that exists.
+  - It stops on: a state width that differs from the model's, a goal object with no free joint that is not a known fixture, a goal object that starts more than 5 cm below its table top (the height or the origin is not what D-12 assumes), a scenario that cannot be built, an output file that exists.
   - Files: the script, tests with a fake environment labelled from 5.1, IMPLEMENTATION.
   - Edge cases and patterns: 0-based against 1-based ids (P7); an extra object that shifts columns; a goal with two objects, or with a fixture only; inferred semantics (P13); silent skips (P8).
   - Tests: two scenarios of one base task with different columns get different maps; a map off by one column fails the position check; a width mismatch stops it.
@@ -317,7 +317,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Checkpoint: the suite passes; §11.6 lint.
 
 - [ ] **5.5 CLUSTER CHECK: lead time on `e1_full` (user, no GPU).** Judged by rules fixed now; the first that applies decides:
-  - **An object comes back above the table after the rule fired, or the episode succeeds:** the rule is wrong. Report no lead time and bring those episodes to the user.
+  - **An object comes back above the 10 cm line after the rule fired, or the episode succeeds:** the rule is wrong. Report no lead time and bring those episodes to the user.
   - **Fewer than 30 failures with an irrecoverable step:** too few to judge. Report the count, which is itself a finding: these failures are mostly not drops off the table.
   - **Otherwise:** report the warned share per score beside the timestep baseline's. Give a median lead only for a score that warned at least 10 failures. There is no pass mark and no "better than" claim.
 
@@ -349,3 +349,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-24 v0.12: T4's verdict compares within family and base task (D-11), before any E1 data.
 - 2026-12-26 v0.13: T5 (lead time and recovery time) proposed.
 - 2026-12-26 v0.14: T5 approved.
+- 2026-12-26 v0.15: D-12 fires 10 cm below the table top; 5.2 checks starting heights.

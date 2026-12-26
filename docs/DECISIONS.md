@@ -98,11 +98,11 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Affects:** E1's verdict only. No earlier number uses it.
 - **Implemented in:** `rq-t4-e1-rerun` T4/4.3 (`af9d617`).
 
-**D-12 — A failure is irrecoverable once a goal object is below its table top** (2026-12-26, user; fixed before anyone looked at an object position)
+**D-12 — A failure is irrecoverable once a goal object is 10 cm below its table top** (2026-12-26, user; amended the same day from "below the table top"; both fixed before anyone looked at an object position)
 
-- **Decision:** the irrecoverable step is the first step at which the centre of any goal object (a movable object named in the scenario's goal) is below the top surface of the table it started on. Lead time is that step minus the first-alarm step, and 0 or less counts as no warning. Running out of time is never irrecoverable.
-- **Alternatives:** also count an object on the table but beyond the arm's reach (covers more failures, but needs a reach limit that has to be chosen and defended); count toppled objects (may be recoverable); measure against the episode's end (ruled out by DESIGN, flatters every detector).
-- **Why:** it reads only the current simulator state, not later steps or the outcome, and has no tuned threshold.
-- **Limits:** a lower bound. Failures that never meet it get no lead time and are counted. If an object comes back above the table after the rule fired, or the episode then succeeds, the rule is wrong and no lead time is reported (PLAN 5.5). The E1 alarm results were already known when the rule was fixed. That no LIBERO-10 goal lies below its table is unverified until PLAN 5.1.
+- **Decision:** the irrecoverable step is the first step at which the logged position (body origin) of any goal object is more than 10 cm below the top surface of the table it started on. A goal object is a movable object named in the scenario's goal, receiving objects such as plates and the basket included. Lead time is that step minus the first-alarm step, and 0 or less counts as no warning. Running out of time is never irrecoverable.
+- **Alternatives:** the table top itself (the first version: an object whose origin is at its base rests at that height, so the rule could fire with nothing dropped); also count an object on the table but beyond the arm's reach (covers more failures, but needs a reach limit that has to be chosen and defended); count toppled objects (may be recoverable); measure against the episode's end (ruled out by DESIGN, flatters every detector).
+- **Why:** it reads only the current simulator state, not later steps or the outcome. The 10 cm is a chosen margin, not tuned on data: well under the height of the tables (0.41 m and up), and in free fall it adds about 0.14 s, or 3 steps.
+- **Limits:** a lower bound. Failures that never meet it get no lead time and are counted. If an object comes back above the table after the rule fired, or the episode then succeeds, the rule is wrong and no lead time is reported (PLAN 5.5). The E1 alarm results were already known when the rule was fixed. No LIBERO-10 goal lies below its table (goals read 2026-12-26, PLAN 5.1).
 - **Affects:** lead time in E1 (D-10). The E1 verdict (D-11) does not change.
 - **Implemented in:** not yet (PLAN T5, step 5.4).

@@ -316,12 +316,13 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 - [ ] **5.4 The analysis reports lead time and recovery time.**
   - New `scripts/analyze_lead.py`, taking the log and the map. It reuses the held-out alarms of 4.2 and `conformal.lead_time`, joined by (suite, index), never by position.
+  - Scenarios with any goal object `off_at_start` in the map are left out of every lead-time and recovery figure, and are counted and named in the output, also when there are none (D-12, amended 2026-12-27). They stay in the alarm fit, so the alarms are exactly those of E1. A map row without `off_at_start` stops the script.
   - Lead time per score and for the timestep baseline, unseen-task row first: failures with an irrecoverable step; how many of them were warned before it, warned too late, never warned, or not judged, with Wilson intervals; the median and range of the lead among those warned; false alarms beside it.
   - Also printed: irrecoverable failures by family and base task, and the step at which they happen.
   - Recovery: the share of successes and of failures with at least one recovery, recoveries per episode, median length, and the share of time to success spent on them.
   - Files: the script, `redqueen/oracle.py` (the rule, since it reads privileged state), tests, IMPLEMENTATION, README, RESULTS.
   - Edge cases and patterns: irrecoverable at step 0; two objects falling; alarm at the same step; no alarm, stored as nan; a threshold that could not be fitted; a lift of 9 and of 10 steps, or still going at the end; a log scenario missing from the map; no irrecoverable failure at all (P2); the monitor never sees the state (P10).
-  - Tests: hand-made paths with known fall, alarm and lift steps; shuffling the map's rows changes nothing; the scores are identical with and without the map.
+  - Tests: an off-at-start failure and an off-at-start success change no figure except the left-out count, and are named; the alarms are identical with and without the exclusion; hand-made paths with known fall, alarm and lift steps; shuffling the map's rows changes nothing; the scores are identical with and without the map.
   - Result impact: a new quantity. No earlier number changes meaning, and the E1 verdict (D-11) is untouched.
   - Checkpoint: the suite passes; §11.6 lint.
 

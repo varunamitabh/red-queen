@@ -10,7 +10,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-26)
 
-- **Resume here:** T0 to T4 are merged into `main`. T5 (lead time, PLAN T5) is in progress in `.worktrees/t5-lead-time`: 5.1 and 5.2 are done, and 5.3, building the object map on the cluster, passed on all 663 (2026-12-27). The user's D-12 decision on one broken scenario comes before 5.4.
+- **Resume here:** T0 to T4 are merged into `main`. T5 (lead time, PLAN T5) is in progress in `.worktrees/t5-lead-time`: 5.1 and 5.2 are done, and 5.3, building the object map on the cluster, passed on all 663 (2026-12-27). 5.4, the lead-time script, is being built.
 - **E1 in one line (T4, 2026-12-26):** at step 150, inconsistency predicts failure (AUROC 0.622, 0.559 to 0.698, p 0.00095); disagreement and feature drift are inconclusive. As an alarm it is weak (21% of failures caught at 11% false alarms). Action norm also separates outcomes, in the direction not assumed; that is a hypothesis for new data, and it was not tested against inconsistency.
 - **The E1 verdict rule (D-11, PLAN 4.3 and 4.4) is frozen.** Held-out alarm rates on the T1 and T3 logs were seen on 2026-12-24, after the rule was committed (RESULTS 2026-12-24). Do not change it because of any number.
 - **LeRobot facts from the user's source reads (2026-12-24):** `control_freq` is at `LiberoEnv._env.env.control_freq`, default 20; `_env` is created lazily, and the hooks read it after the reset that creates it (reviewer, 4.6); the controller is `OSC_POSE` with relative control.
@@ -45,7 +45,8 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
   - **Rerun 1 (job 57207694, user, 2026-12-27): FAILED 1:0 after 20 s, before any scenario.** `MUJOCO_GL=osmesa` fails on import there (PyOpenGL finds no OSMesa library), so the osmesa default in the BUILD_LOG's cluster checks is wrong for this cluster. Not a fault of the map script. The setting that worked in job 57198964 was never reported. The next command tries `egl`, then `disabled`, and prints the one it used.
   - **5.3 PASS (rerun 2, job 57228895, user, 2026-12-27): COMPLETED 0:0 in 25 min.** 663 of 663 mapped, 0 invalid; 14577 positions replayed, largest difference 0.0000 mm; goal agrees on 6946/6967 checked states (99.7%); table tops 0.410, 0.867, 0.900. **Off at the start: 1 of 663**, task_index 1958 only (`moka_pot_1`, step 0, 0.3978 m). Map: `$RQ_OUT/maps/e1_full_objects.jsonl` on the cluster.
   - Goal disagreements, judged separately: 21 in 14 scenarios, 13 logged false and 8 logged true (289/297 agree, 97.3%). The first 15 repeat exactly from run to run. They include scenes without a goal fixture (300). Brief contact flips after float32 rounding or a differently timed contact check would look like this; that is an inference, not shown. Lead time reads logged positions, not the replayed goal, so they do not affect it.
-  - Next: the user decides the D-12 treatment of 1958, then 5.4 (builder), 5.5 (user). The validity gate passed 1958; whether to add a start check to the gate is a separate question. E1 counts it as 1 of 538 failures.
+  - **User's decision, 2026-12-27: leave out scenarios that start broken** (1958 only), counted and named (D-12 amended).
+  - Next: 5.4 (builder, in progress), then 5.5 (user). The validity gate passed 1958; whether to add a start check to the gate is a separate question. E1 counts it as 1 of 538 failures.
 
 **Proposed, waiting for the user's yes** (none started; item 4 is now T5):
 

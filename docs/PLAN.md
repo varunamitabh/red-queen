@@ -303,6 +303,15 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Result impact: none. The hooks and the log format do not change.
   - Checkpoint: the suite passes; §11.6 lint.
 
+- [ ] **5.2b The map script lists objects that start off their table, and no longer stops on them.** Added 2026-12-27 after 5.3 stopped at task_index 1958, where the moka pot falls to the floor by step 2 (user: count them first, decide the D-12 treatment after).
+  - A goal object is **off at the start** if its logged height (body origin) is more than 5 cm below its table top at any of the first 10 logged steps (0.5 s, judged too soon for the arm to have caused it). An episode shorter than 10 steps is checked over the steps it has.
+  - Every object in the map gets `off_at_start` (true or false). The scenario stays in the map with every other check unchanged. This replaces 5.2's stop on a low start.
+  - Per flagged object the output names the scenario, the object, the first step it was low, its height there and its table top. At the end it gives the count of flagged scenarios out of all, always, also when 0, and by base task and table top, so that a wrong table height (many flags at one height) stays visible.
+  - It says nothing about objects that go low after step 10: the rule stays blind to drops.
+  - Files: `scripts/hpc/map_objects.py`, `tests/test_t5_map.py`, IMPLEMENTATION, the task's BUILD_LOG with a new CLUSTER CHECK.
+  - Tests: low at step 0; first low at steps 9 and 10 (0-based; only the first is flagged); exactly at and just past 5 cm; one of two objects low; a short episode; the count line at 0; the run goes on after a flagged scenario; a position mismatch still stops it.
+  - Result impact: none. The logs, the gate and the E1 numbers do not change.
+
 - [ ] **5.3 CLUSTER CHECK: build the map (user, no GPU).** First the 16 scenarios of `e1_prove`, which also gives the time per scenario; then all 663. Pass if every scenario is mapped, every checked object position agrees to within 0.1 mm, and the goal agrees with `raw_success` on at least 99% of checked states (logged states are rounded to float32, so contact at the edge may flip). It prints no drop counts, so the rule stays blind.
 
 - [ ] **5.4 The analysis reports lead time and recovery time.**

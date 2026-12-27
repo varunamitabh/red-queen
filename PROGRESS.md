@@ -10,7 +10,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-26)
 
-- **Resume here:** T0 to T4 are merged into `main`. T5 (lead time, PLAN T5) is in progress in `.worktrees/t5-lead-time`: 5.1 and 5.2 are done, and 5.3, building the object map on the cluster, waits for the user.
+- **Resume here:** T0 to T4 are merged into `main`. T5 (lead time, PLAN T5) is in progress in `.worktrees/t5-lead-time`: 5.1 and 5.2 are done, and 5.3, building the object map on the cluster, passed on the 16 trial scenarios; the 663 wait for the user.
 - **E1 in one line (T4, 2026-12-26):** at step 150, inconsistency predicts failure (AUROC 0.622, 0.559 to 0.698, p 0.00095); disagreement and feature drift are inconclusive. As an alarm it is weak (21% of failures caught at 11% false alarms). Action norm also separates outcomes, in the direction not assumed; that is a hypothesis for new data, and it was not tested against inconsistency.
 - **The E1 verdict rule (D-11, PLAN 4.3 and 4.4) is frozen.** Held-out alarm rates on the T1 and T3 logs were seen on 2026-12-24, after the rule was committed (RESULTS 2026-12-24). Do not change it because of any number.
 - **LeRobot facts from the user's source reads (2026-12-24):** `control_freq` is at `LiberoEnv._env.env.control_freq`, default 20; `_env` is created lazily, and the hooks read it after the reset that creates it (reviewer, 4.6); the controller is `OSC_POSE` with relative control.
@@ -38,7 +38,8 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
   - **5.1, second part, read by the user 2026-12-26:** LeRobot's `sim/integrations/libero.py` (217-218, 303, 381) takes the task file from the suite's `task.bddl_file`, not from the logged name, builds `OffScreenRenderEnv`, then calls `set_init_state` and 10 waiting steps. `ControlEnv` itself cuts a `_view_..._initstate_...` name back to its base file and swaps the robot name. `OffScreenRenderEnv` forces rendering on; its parent `ControlEnv` takes `has_offscreen_renderer` and `use_camera_obs`, so a build without rendering is possible from the signature (not run).
   - **Left to 5.2 and 5.3:** whether 0.41 is the living-room table's top surface was not shown by the source read. 5.2 stops if a goal object starts more than 5 cm below the table height it uses.
   - **D-12 amended 2026-12-26 (user):** it fires at 10 cm below the table top. An object's logged position is its body origin, which need not be its centre. If the origin of a flat object such as a plate is at its base, it rests at table height and the first version could have fired with nothing dropped.
-  - After 5.2: 5.3 (user), 5.4 (builder), 5.5 (user).
+  - **5.3 part 1 (`e1_prove`, user, 2026-12-27): PASS on the pasted log.** 16 of 16 mapped, 0 invalid; 394 positions replayed, largest difference 0.0000 mm; goal agrees on 164/164 checked states, 4/4 of those logged true; table tops 0.410, 0.867, 0.900; 2.3 s per scenario (slowest 15.8 s). The exit code, `wc` count and MUJOCO_GL used were not pasted. Four success states are few: part 2 decides the joint-order and fixture questions.
+  - Next: 5.3 part 2, all 663 of `e1_full` (user), then 5.4 (builder), 5.5 (user).
 
 **Proposed, waiting for the user's yes** (none started; item 4 is now T5):
 

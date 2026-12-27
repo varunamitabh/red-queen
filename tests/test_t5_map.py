@@ -1,7 +1,10 @@
-"""T5/5.2: scripts/hpc/map_objects.py maps goal object names to state columns and proves the map by replay.
+"""T5/5.2 and 5.2b: scripts/hpc/map_objects.py maps goal object names to state columns, proves the map by replay and
+lists the goal objects that are off their table at the start.
 
 The fake `libero` below is a stand-in for LIBERO-plus 4976dc3. Where each of its behaviours comes from:
 
+* the real task names follow <SCENE>_<words>_<suffix> (redqueen/language.py, which analyze_monitor.py has applied to
+  every valid episode of e1_full): base_task reads the fake's names the same way;
 * user's source read, 2026-12-26 (T5/5.1): LeRobot builds the task file path from get_libero_path("bddl_files"),
   task.problem_folder and task.bddl_file of the suite's task at the 0-based index; ControlEnv takes
   bddl_file_name, has_offscreen_renderer and use_camera_obs, asserts the file exists, and has .env, .sim,
@@ -14,19 +17,21 @@ The fake `libero` below is a stand-in for LIBERO-plus 4976dc3. Where each of its
 * our own code and reads: state[t] is get_sim_state() as redqueen/lerobot_hooks.py reads it right after LeRobot's
   step, in which raw_success[t] was judged (user's read of the installed step, 2026-12-22); the module
   libero.libero.benchmark imports on the cluster (redqueen/language.py has run there).
-* UNVERIFIED (CLUSTER CHECK T5/5.3):
+* observed: the user's runs of 2026-12-27 (T5/5.3, the script before 5.2b: all 16 scenarios of e1_prove, then
+  e1_full up to its stop at scenario 410 of 663) got through these on the scenarios they reached:
   - the calls get_benchmark_dict()[suite]() and get_task(i), and the places get_libero_path (libero.libero) and
     ControlEnv (libero.libero.envs.env_wrapper) are imported from;
-  - get_task(i).name is exactly the string the log holds as task_name (LeRobot's line that sets it was not read; only
-    that both give the same base task is confirmed, T4/4.4);
-  - a no-render ControlEnv can be built at all, and close() exists;
+  - get_task(i).name is exactly the string the log holds as task_name;
+  - a no-render ControlEnv can be built, and close() exists;
   - parsed_problem's objects and fixtures are {category: [instance names]}, a table that a goal's region is on being
     among the fixtures; env.objects_dict and env.obj_body_id are keyed by those names;
   - a region's name is the name of the object or fixture it is on, then "_", then more;
-  - the body in obj_body_id is the one the object's free joint moves, so its body_xpos is the joint's first three
-    qpos values (MuJoCo's free joint, from memory);
+  - the body in obj_body_id is the one the object's free joint moves: every replayed position was within 0.1 mm of
+    the joint's first three qpos values.
+* UNVERIFIED, still open:
   - get_joint_qpos_addr returns numpy integers (from memory);
-  - fixtures have no free joint, so where they stand is not in the state (from memory);
+  - fixtures have no free joint, so where they stand is not in the state (from memory; nothing the script maps
+    depends on it);
   - this build orders the joints as the environment that wrote the log did (the position check cannot see a
     difference; only the goal agreement can);
   - check_success() after set_init_state() judges the goal on the loaded state alone;
@@ -169,13 +174,17 @@ def libero(monkeypatch):
     inner = module("libero.libero", benchmark=bench, envs=envs, get_libero_path=lambda key: f"/root/{key}")
     module("libero", libero=inner)
 
-    def add(index, sc):
+    def add(index, sc, name=None):
         # The file is not named after the task, as for most of the 663 scenarios.
-        tasks[index] = types.SimpleNamespace(name=f"task_{index}", problem_folder="libero_10",
+        tasks[index] = types.SimpleNamespace(name=name or name_of(index), problem_folder="libero_10",
                                              bddl_file=f"file_of_{index}.bddl")
         FakeControlEnv.scenes[f"/root/bddl_files/libero_10/file_of_{index}.bddl"] = sc
 
     return types.SimpleNamespace(add=add)
+
+
+def name_of(index, base="turn_on_the_stove_and_put_the_moka_pot_on_it"):
+    return f"KITCHEN_SCENE3_{base}_level1_sample{index}"
 
 
 def states(sc, n_steps, seed=0, at_goal=(), place=None):
@@ -202,7 +211,7 @@ def write_log(root, episodes):
     for index, st, raw, *extra in episodes:
         more = extra[0] if extra else {}
         rec.start({"suite": "libero_10", "task_index": index,
-                   "task_name": more.get("task_name", f"task_{index}")},
+                   "task_name": more.get("task_name", name_of(index))},
                   success_at_reset=more.get("solved_at_reset", False), state0=None)
         for t, flag in enumerate(raw):
             rec.add_step(np.zeros(7), st[t] if t < len(st) else None, flag)
@@ -250,9 +259,10 @@ def test_two_variants_of_one_base_task_get_their_own_columns(tmp_path, libero, c
     assert columns(rows[0]) == {"moka_pot_1": 17, "moka_pot_2": 24}
     assert [r["state_width"] for r in rows] == [60, 47]
     assert [o["table_top"] for o in rows[0]["objects"]] == [0.41, 0.41]
-    assert rows[1] == {"suite": "libero_10", "task_index": 438, "task_name": "task_438", "state_width": 47,
-                       "goal": POTS_GOAL, "objects": [{"name": "moka_pot_1", "column": 10, "table_top": 0.9},
-                                                      {"name": "moka_pot_2", "column": 17, "table_top": 0.9}]}
+    assert rows[1] == {"suite": "libero_10", "task_index": 438, "task_name": name_of(438), "state_width": 47,
+                       "goal": POTS_GOAL,
+                       "objects": [{"name": "moka_pot_1", "column": 10, "table_top": 0.9, "off_at_start": False},
+                                   {"name": "moka_pot_2", "column": 17, "table_top": 0.9, "off_at_start": False}]}
     # Built from the suite's task file at the log's 0-based index, without rendering, once each, then closed.
     assert [e.path for e in FakeControlEnv.built] == [
         "/root/bddl_files/libero_10/file_of_100.bddl", "/root/bddl_files/libero_10/file_of_438.bddl"]
@@ -339,47 +349,229 @@ def test_a_goal_object_without_a_free_joint_stops(tmp_path, libero):
     stops(tmp_path, [episode(7, sc)], "moka_pot_2.*no free joint")
 
 
-@pytest.mark.parametrize("table", [KITCHEN, LIVING])
-def test_a_start_more_than_5_cm_below_the_table_top_stops(tmp_path, libero, table):
-    sc = scene(table=table)
-    libero.add(7, sc)
-    ep = episode(7, sc, place=lambda t, name: table - (0.051 if name == "moka_pot_2" else 0.049))
-    stops(tmp_path, [ep], "moka_pot_2 starts more than 5 cm below")
+def fallen(objects=("moka_pot_2",), steps=range(100), z=0.066):
+    """A `place` with the named objects at height z in the given steps, every other height on the kitchen table."""
+    return lambda t, name: z if name in objects and t in steps else KITCHEN + 0.02
 
 
-def test_a_start_just_inside_5_cm_and_a_later_fall_pass_and_no_height_is_printed(tmp_path, libero, capsys):
+def flags(row):
+    return {o["name"]: o["off_at_start"] for o in row["objects"]}
+
+
+def flagged_lines(out):
+    return [line.strip() for line in out.splitlines() if line.startswith("  off at start: ")]
+
+
+HEADLINE = "scenarios with a goal object off at the start (low at any of the first 10 logged steps): "
+
+
+def test_a_fallen_object_is_flagged_and_printed_and_the_run_goes_on(tmp_path, libero, capsys):
     sc = scene()
     libero.add(7, sc)
-    fallen = 0.1234
-    (row,) = run(tmp_path, [episode(7, sc, place=lambda t, name: KITCHEN - 0.049 if t == 0 else fallen)])
-    assert columns(row) == {"moka_pot_1": 10, "moka_pot_2": 17}
+    libero.add(8, sc)
+    # As in the real case: still above the floor at step 0, on it later. The second height must not be printed.
+    place = lambda t, name: ({0: 0.398, 1: 0.22}.get(t, 0.066) if name == "moka_pot_2" else KITCHEN + 0.02)
+    rows = run(tmp_path, [episode(7, sc, n_steps=20, place=place), episode(8, sc)])
+
+    assert [flags(r) for r in rows] == [{"moka_pot_1": False, "moka_pot_2": True},
+                                        {"moka_pot_1": False, "moka_pot_2": False}]
+    assert columns(rows[0]) == {"moka_pot_1": 10, "moka_pot_2": 17}
     out = capsys.readouterr().out
-    assert "0.123" not in out and "0.851" not in out and "drop" not in out.lower() and "fell" not in out.lower()
+    assert flagged_lines(out) == [f"off at start: libero_10 task_index 7 {name_of(7)}: moka_pot_2 first low at "
+                                  "logged step 0, height 0.3980 m, table top 0.900 m"]
+    assert HEADLINE + "1 of 2" in out and "mapped 2 of 2 scenarios" in out
 
 
-def stops_on_a_nan_put_into_the_state_file(tmp_path, libero, step, column, match):
+@pytest.mark.parametrize("first_low, off", [(1, True), (9, True), (10, False)])
+def test_the_window_is_the_first_10_logged_steps(tmp_path, libero, capsys, first_low, off):
+    sc = scene()
+    libero.add(7, sc)
+    (row,) = run(tmp_path, [episode(7, sc, n_steps=20, place=fallen(steps=range(first_low, 20)))])
+    assert flags(row) == {"moka_pot_1": False, "moka_pot_2": off}
+    out = capsys.readouterr().out
+    assert HEADLINE + f"{int(off)} of 1" in out
+    if off:
+        assert f"first low at logged step {first_low}, height 0.0660 m" in out
+    else:  # a later drop leaves no trace: the rule stays blind to it
+        assert flagged_lines(out) == [] and "0.066" not in out and "step 10" not in out
+
+
+def test_an_object_low_at_one_early_step_and_back_up_is_flagged(tmp_path, libero, capsys):
+    sc = scene()
+    libero.add(7, sc)
+    (row,) = run(tmp_path, [episode(7, sc, n_steps=20, place=fallen(steps=[4]))])
+    assert flags(row) == {"moka_pot_1": False, "moka_pot_2": True}
+    assert "first low at logged step 4" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("past", [False, True])
+def test_exactly_5_cm_below_is_not_off_and_just_past_it_is(tmp_path, libero, past):
+    # The log holds float32. This table top puts the line exactly on a float32 value.
+    edge = np.float32(0.85)
+    table = float(edge) + 0.05
+    assert table - 0.05 == float(edge)
+    z = np.nextafter(edge, np.float32(0)) if past else edge
+    sc = scene(table=table)
+    libero.add(7, sc)
+    (row,) = run(tmp_path, [episode(7, sc, place=lambda t, name: z)])
+    assert flags(row) == {"moka_pot_1": past, "moka_pot_2": past}
+
+
+@pytest.mark.parametrize("table", [KITCHEN, LIVING])
+def test_the_line_is_5_cm_under_the_table_top_of_the_scene(tmp_path, libero, table):
+    sc = scene(table=table)
+    libero.add(7, sc)
+    place = lambda t, name: table - (0.051 if name == "moka_pot_2" else 0.049)
+    (row,) = run(tmp_path, [episode(7, sc, place=place)])
+    assert flags(row) == {"moka_pot_1": False, "moka_pot_2": True}
+
+
+def test_two_objects_off_give_two_lines_and_one_flagged_scenario(tmp_path, libero, capsys):
+    sc = scene()
+    libero.add(7, sc)
+    place = lambda t, name: (0.5 if name == "moka_pot_1" and t >= 3 else 0.6 if name == "moka_pot_2" else 0.92)
+    (row,) = run(tmp_path, [episode(7, sc, place=place)])
+    assert flags(row) == {"moka_pot_1": True, "moka_pot_2": True}
+    out = capsys.readouterr().out
+    assert [line.split(": ", 2)[2] for line in flagged_lines(out)] == [
+        "moka_pot_1 first low at logged step 3, height 0.5000 m, table top 0.900 m",
+        "moka_pot_2 first low at logged step 0, height 0.6000 m, table top 0.900 m"]
+    assert HEADLINE + "1 of 1" in out
+
+
+def test_the_scenario_is_flagged_when_only_the_first_goal_object_is_off(tmp_path, libero, capsys):
+    sc = scene()
+    libero.add(7, sc)
+    (row,) = run(tmp_path, [episode(7, sc, place=fallen(objects=("moka_pot_1",)))])
+    assert flags(row) == {"moka_pot_1": True, "moka_pot_2": False}
+    out = capsys.readouterr().out
+    assert len(flagged_lines(out)) == 1 and ": moka_pot_1 first low at logged step 0," in out
+    assert HEADLINE + "1 of 1" in out and "by table top, 0.900 m: 1 of 1" in out
+
+
+@pytest.mark.parametrize("n_steps, low_at", [(1, 0), (4, 3)])
+def test_an_episode_shorter_than_the_window_is_checked_over_what_it_has(tmp_path, libero, capsys, n_steps, low_at):
+    sc = scene()
+    libero.add(7, sc)
+    (row,) = run(tmp_path, [episode(7, sc, n_steps=n_steps, place=fallen(steps=[low_at]))])
+    assert flags(row) == {"moka_pot_1": False, "moka_pot_2": True}
+    assert f"first low at logged step {low_at}," in capsys.readouterr().out
+
+
+def test_the_count_is_printed_when_nothing_is_off_and_no_height_is(tmp_path, libero, capsys):
+    sc = scene()
+    libero.add(7, sc)
+    drop = fallen(steps=range(10, 20), z=0.1234)
+    (row,) = run(tmp_path, [episode(7, sc, n_steps=20, place=drop)])
+    assert flags(row) == {"moka_pot_1": False, "moka_pot_2": False}
+    out = capsys.readouterr().out
+    assert HEADLINE + "0 of 1" in out and flagged_lines(out) == []
+    assert "by base task, turn on the stove and put the moka pot on it: 0 of 1" in out
+    assert "by table top, 0.900 m: 0 of 1" in out
+    assert "0.123" not in out and "0.920" not in out and "drop" not in out.lower() and "fell" not in out.lower()
+
+
+def test_flagged_scenarios_are_counted_by_base_task_and_by_table_top(tmp_path, libero, capsys):
+    kitchen, living = scene(), scene(table=LIVING)
+    fixture_only = scene(goal=[["Turnon", "flat_stove_1"]])
+    mugs = "put_the_white_mug_on_the_left_plate"
+    plan = [(0, kitchen, None, True), (1, kitchen, None, False), (2, living, mugs, True), (3, living, mugs, True),
+            (4, kitchen, mugs, False), (5, living, None, False), (6, fixture_only, None, False)]
+    episodes = []
+    for index, sc, base, off in plan:
+        name = name_of(index, base) if base else name_of(index)
+        libero.add(index, sc, name=name)
+        z = sc["table"] - 0.2 if off else sc["table"] + 0.02
+        episodes.append((index, states(sc, 5, seed=index, place=lambda t, n, z=z: z), [False] * 5,
+                         {"task_name": name}))
+    rows = run(tmp_path, episodes)
+
+    assert [any(flags(r).values()) for r in rows] == [off for *_, off in plan]
+    out = capsys.readouterr().out
+    assert out[out.index(HEADLINE):].splitlines()[:6] == [
+        HEADLINE + "3 of 7",
+        "  by base task, put the white mug on the left plate: 2 of 3",
+        "  by base task, turn on the stove and put the moka pot on it: 1 of 4",
+        "  by table top, 0.410 m: 2 of 3",
+        "  by table top, 0.900 m: 1 of 3",
+        "  by table top, none (goal names no movable object): 0 of 1"]
+
+
+def test_the_counts_are_printed_even_when_the_goal_agreement_fails(tmp_path, libero, capsys):
+    stops(tmp_path, ten_scenarios(libero, {(4, 9), (8, 0)}), "98/100.*99%")
+    assert HEADLINE + "0 of 10" in capsys.readouterr().out
+
+
+def test_a_position_mismatch_in_a_flagged_scenario_still_stops(tmp_path, libero, monkeypatch):
+    sc = scene()
+    libero.add(7, sc)
+    forward = FakeSim.forward
+
+    def shifted(sim):
+        forward(sim)
+        sim.data.body_xpos[2, 0] += 0.001  # moka_pot_2, one millimetre from its columns
+
+    monkeypatch.setattr(FakeSim, "forward", shifted)
+    stops(tmp_path, [episode(7, sc, place=fallen())], "position mismatch for moka_pot_2")
+
+
+def test_a_flagged_scenario_still_goes_through_the_replay_and_goal_checks(tmp_path, libero, capsys):
+    sc = scene()
+    libero.add(7, sc)
+    raw = [t == 4 for t in range(10)]  # the goal holds on no state
+    stops(tmp_path, [(7, states(sc, 10, place=fallen()), raw)], "9/10")
+    out = capsys.readouterr().out
+    assert HEADLINE + "1 of 1" in out and "step 4: logged True, replayed False" in out
+
+
+def test_a_flagged_scenario_is_in_the_count_of_states_logged_true(tmp_path, libero, capsys):
+    off, on = scene(), scene()
+    libero.add(7, off)
+    libero.add(8, on)
+    # Flagged: logged true on 4 states, the goal holds on 3 of them. Not flagged: 2 of 2.
+    first = states(off, 10, seed=7, at_goal=(7, 8, 9), place=fallen(steps=[0]))
+    second = states(on, 10, seed=8, at_goal=(8, 9))
+    stops(tmp_path, [(7, first, [t >= 6 for t in range(10)]), (8, second, [t >= 8 for t in range(10)])], "19/20")
+    out = capsys.readouterr().out
+    assert HEADLINE + "1 of 2" in out and "on 19/20 checked states (of those logged true: 5/6)" in out
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
+def test_a_non_finite_height_in_the_window_stops(tmp_path, libero, value):
+    # Column 19 is moka_pot_2's z. Of 101 steps, step 5 is not replayed: only the start window can see it.
+    stops_on_a_value_put_into_the_state_file(tmp_path, libero, 5, 19, value,
+                                             "moka_pot_2 has a non-finite height at logged step 5", n_steps=101)
+
+
+def test_a_task_name_no_base_task_can_be_read_from_stops_before_anything_is_built(tmp_path, libero):
+    sc = scene()
+    libero.add(7, sc)
+    libero.add(8, sc, name="task_8")
+    index, st, raw = episode(8, sc)
+    with pytest.raises(ValueError, match="task_8|task 8"):
+        run(tmp_path, [episode(7, sc), (index, st, raw, {"task_name": "task_8"})])
+    assert FakeControlEnv.built == []
+
+
+def stops_on_a_value_put_into_the_state_file(tmp_path, libero, step, column, value, match, n_steps=5):
     """The recorder marks a non-finite state invalid, so only a .npz damaged later can bring one this far."""
     sc = scene()
     libero.add(7, sc)
-    log = write_log(tmp_path / "log", [episode(7, sc)])
+    log = write_log(tmp_path / "log", [episode(7, sc, n_steps=n_steps)])
     path = next(log.rglob("*.npz"))
     with np.load(path) as z:
         arrays = dict(z)
-    arrays["state"][step, column] = np.nan
+    arrays["state"][step, column] = value
     np.savez_compressed(path, **arrays)
     with pytest.raises(SystemExit, match=match):
         map_objects.main([str(log), "--out", str(tmp_path / "map.jsonl")])
     assert not (tmp_path / "map.jsonl").exists()
 
 
-def test_a_nan_height_in_the_first_state_stops_at_the_start_check(tmp_path, libero):
-    # Column 19 is moka_pot_2's z.
-    stops_on_a_nan_put_into_the_state_file(tmp_path, libero, 0, 19, "moka_pot_2 starts more than 5 cm below")
-
-
 def test_a_nan_object_column_at_a_later_checked_step_stops(tmp_path, libero):
     # Column 17 is moka_pot_2's x; all 5 steps are checked.
-    stops_on_a_nan_put_into_the_state_file(tmp_path, libero, 2, 17, "step 2: position mismatch for moka_pot_2")
+    stops_on_a_value_put_into_the_state_file(tmp_path, libero, 2, 17, np.nan,
+                                             "step 2: position mismatch for moka_pot_2")
 
 
 def test_checked_steps_are_the_ends_some_even_ones_and_both_sides_of_each_flip():
@@ -444,7 +636,7 @@ def test_a_task_name_that_is_not_the_one_at_the_index_stops(tmp_path, libero):
     libero.add(7, sc)
     libero.add(8, sc)
     index, st, raw = episode(7, sc)
-    stops(tmp_path, [(index, st, raw, {"task_name": "task_8"})], "index 7.*'task_7'.*'task_8'")
+    stops(tmp_path, [(index, st, raw, {"task_name": name_of(8)})], "index 7.*sample7'.*sample8'")
     assert FakeControlEnv.built == []
 
 

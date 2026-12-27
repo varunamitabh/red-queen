@@ -153,3 +153,154 @@ PASTE BACK: part 1: all of map_e1_prove.log, the exit line, wc output, and the M
     grep 'goal disagrees' map-e1_full-<jobid>.out
     grep '^  objects: ' map-e1_full-<jobid>.out | sed -E 's/ \(column [0-9]+\)//g; s/; state width .*//' | sort | uniq -c
 ```
+
+## 5.2b The map script lists objects that start off their table (base 89777ff)
+
+### Micro-plan
+
+Files: `scripts/hpc/map_objects.py` (`map_scene` loses the start stop; new `mark_off_at_start`, `print_off_counts`;
+`main`; docstring), `tests/test_t5_map.py`, `docs/IMPLEMENTATION.md`, this log. Only caller of the script's functions
+outside `main` is the test file (grep). No flag, env var, `.npz` array or `episodes.jsonl` field changes. The map gains
+one field per object, `off_at_start`; nothing reads the map yet (5.4).
+
+Invariants / patterns at risk: I5/P7 (counts use the row's own 0-based index and name), I7 (unchanged), P8 (a flagged
+object is printed and counted; a non-finite height stops), P2 (count line also at 0), P13 (fake task names now follow
+the real `SCENE..._level_sample` pattern, which `base_task` needs). No D-12 rule for lead time is decided or implied.
+The script stays blind to drops: it reads only logged steps 0..9 of the goal objects' z.
+
+Edge cases (§5): one-step and short episode; low at step 0 only, first at 9, first at 10; exactly 5 cm and just past;
+one of two objects; object low early and back up; goal with no movable object (counted, never flagged); nan, +inf, -inf
+in the window; no flag at all; flags in two base tasks and at two table heights; a task name `base_task` cannot read
+(stops before anything is built); a leftover `.partial`.
+
+§7 impact: none (no hook, log format or metric change).
+
+Worked example: table top 0.900 -> line 0.850. moka_pot_2 is column 17, so its z is column 19; steps 0..9 are read.
+task_index 1958: z 0.398 at step 0 -> off, first low step 0. z first 0.84 at step 9 -> off; first at step 10 -> not.
+
+### Done (5.2b)
+
+Files: `scripts/hpc/map_objects.py`, `tests/test_t5_map.py`, `docs/IMPLEMENTATION.md`, this log. No RESULTS entry:
+no number, hook or log field changes (PLAN: result impact none). The map gains `off_at_start` per object.
+
+- Failing first: the new and changed tests against the 89777ff script gave `21 failed, 21 passed`; key lines
+  `KeyError: 'off_at_start'`, `SystemExit: ... moka_pot_2 starts more than 5 cm below`, `Failed: DID NOT RAISE`
+  (non-finite at an unreplayed step, unreadable task name).
+- `pytest -q`: 515 passed in 53 s; `tests/test_t5_map.py` 42 passed. Import check printed the worktree's redqueen.
+  py_compile and the ruff gate clean.
+- Mutants (scratch copy), 26 of 26 caught: above the line; line above the table; `<=`; margin 0.10 and 0.0; window 9,
+  11 and 1; "all" instead of "any"; last low step reported; flag always false; flag not written; whole episode read;
+  x instead of z; no finite check; only nan checked; table 0.9 hard-coded; heights at float16; objects counted instead
+  of scenarios; counts not printed; counts only when something is flagged; zero groups dropped; stop on a flag;
+  flagged scenario left out of the map; flag line not printed; flagged scenario not replayed.
+- The fake's task names are now `KITCHEN_SCENE3_..._level1_sample<i>`: `base_task` cannot read `task_<i>`.
+
+Decisions a later step needs:
+- A scenario is flagged if any of its goal objects has `off_at_start`. What D-12 does with it is not decided.
+- A non-finite height in steps 0 to 9 stops the run (it is not counted as low or as not low).
+- A scenario whose goal names no movable object is counted in "out of all" and listed under table top
+  "none (goal names no movable object)".
+- The `e1_prove` map of 2026-12-27 has no `off_at_start`. The trial is not repeated: building, columns, replay and goal
+  check are unchanged, and nothing reads that map. To remake it, give a new `--out` (the old path stops with "exists:").
+- A leftover `<out>.partial` cannot block or confuse a rerun: only `--out` itself is checked, and `.partial` is
+  rewritten whole and renamed onto it (tried in a scratch test with junk in `.partial`). The failed job 57198964
+  stopped inside the loop, before anything is written, so it left neither file.
+
+### CLUSTER CHECK T5/5.2b
+
+```
+CLUSTER CHECK T5/5.2b (replaces part 2 of CLUSTER CHECK T5/5.3)
+PURPOSE: map_objects.py with the off-at-start flag maps all 663 scenarios of e1_full on the real LIBERO-plus, and
+  counts the scenarios with a goal object off its table in logged steps 0 to 9. It also closes what 5.3 was for: every
+  replayed position within 0.1 mm and the goal agreeing with raw_success on at least 99% of checked states.
+BEFORE: the cluster clone must be at the T5/5.2b commit of rq-t5-lead-time (not committed or pushed when this was
+  written). Run from the repo root, with RQ_ROOT already exported. Add your account and CPU partition.
+  MUJOCO_GL: the value job 57198964 used (osmesa below).
+COMMAND (one line):
+  sbatch --account=<acct> --partition=<cpu partition> --cpus-per-task=4 --mem=16G --time=02:00:00 --job-name=rq-map --output=map-e1_full-%j.out --wrap='bash -c "export RQ_OFFLINE=1; source scripts/hpc/env.sh && MUJOCO_GL=osmesa python scripts/hpc/map_objects.py \$RQ_OUT/rollouts/e1_full --out \$RQ_OUT/maps/e1_full_objects.jsonl"'
+  $RQ_OUT/maps/e1_full_objects.jsonl should not exist (the failed run wrote no map). A .partial beside it is harmless.
+  The trial on e1_prove need not be repeated; its map has no off_at_start.
+RUN LENGTH: 663 environment builds, no policy, no GPU. About 12 to 25 minutes (410 scenarios took 7 min; the trial
+  measured 2.3 s each).
+PASS IF:
+  - sacct: COMPLETED 0:0; "invalid episodes, excluded: 0"
+  - last line "mapped 663 of 663 scenarios; ...", and wc -l of the map gives 663
+  - "replayed N positions, all within 0.1 mm of the mapped columns", N > 0
+  - "goal agrees with raw_success on k/n checked states (of those logged true: a/b)" with k/n >= 0.99, b > 0, a > 0
+  - "scenarios whose goal names no movable object: 0"; "table tops read, m:" holds only 0.410, 0.867, 0.900
+  - "objects:" names what the task moves or puts things into (moka pots, mugs, plates, basket, book, ...), and
+    "fixtures in goal:" holds no such movable thing (stove, cabinet, microwave, table are expected; the caddy may be
+    on either side)
+  - "scenarios with a goal object off at the start (...): X of 663" with X >= 1; the "by base task" lines add to X of
+    663, and so do the "by table top" lines
+  - a flagged line for libero_10 task_index 1958: "moka_pot_1 first low at logged step 0", height within 0.001 of
+    0.398 m, table top 0.900 m (your own read of that episode)
+  - no flagged line with a task_index below 1958 says "logged step 0" (the old script stopped on those and passed all
+    409 scenarios before 1958)
+  - the flagged lines and the "off_at_start": true entries in the map are the same number
+FAIL IF:
+  - "starts more than 5 cm below": the clone still has the old script
+  - any of: "position mismatch", "columns and this model's has", "has no free joint", "non-finite height",
+    "is no object or fixture", "in this install", "cannot get a base", "exists:", "appears twice",
+    "FAIL: the goal agrees", or a traceback; or a map file present after a failed run
+  - more than half of the scenarios of one table top are flagged: that points at the table height or the body origin,
+    not at broken scenes. Bring it back before using the flags.
+  - any PASS IF line is missing or differs
+PASTE BACK: the output of all the commands below (all the flagged lines, however many). Run them in the repo root, in a
+  shell with RQ_ROOT exported; env.sh sets RQ_OUT. F is the job's output file. On a failed job use tail -n 30.
+    export RQ_OFFLINE=1; source scripts/hpc/env.sh
+    F=map-e1_full-<jobid>.out
+    sacct -j <jobid> --format=JobID,State,ExitCode,Elapsed,MaxRSS
+    wc -l "$RQ_OUT/maps/e1_full_objects.jsonl"
+    tail -n 10 $F
+    grep -E '^(replayed |goal agrees|scenarios whose goal|table tops read)' $F
+    grep '^invalid episodes' $F
+    grep '^  off at start: ' $F
+    grep -c '^  off at start: ' $F
+    grep -o '"off_at_start": true' "$RQ_OUT/maps/e1_full_objects.jsonl" | wc -l
+    grep '^  off at start: ' $F | awk '$6 < 1958' | grep 'logged step 0,'        # must print nothing
+    grep -A20 '^scenarios with a goal object off at the start' $F
+    grep 'goal disagrees' $F
+    diff <(grep 'goal disagrees' map-e1_full-57198964.out) <(grep 'goal disagrees' $F | head -n 15)
+    grep '^  objects: ' $F | sed -E 's/ \(column [0-9]+\)//g; s/; state width .*//' | sort | uniq -c
+  The diff compares the 15 disagreements of the failed job with the same scenarios now. It should print nothing; a
+  difference would mean the replay does not repeat from run to run, so report it (not a fault of the flag).
+```
+
+### 5.2b review blockers fixed (base 89777ff)
+
+`scripts/hpc/map_objects.py` was not touched in this pass: what it does and prints is unchanged.
+
+1. PASTE BACK now greps the four summary lines that sit above the last 10.
+2. PASTE BACK now begins with `export RQ_OFFLINE=1; source scripts/hpc/env.sh` (it sets `RQ_OUT`), and `sacct`,
+   `wc -l` and `tail` are written out as commands.
+3. New `test_a_flagged_scenario_still_goes_through_the_replay_and_goal_checks`: flagged, 10 steps, raw_success wrong
+   at step 4, stops with 9/10. Written after the code, so shown against mutants (scratch copies): `if off: steps,
+   wrong = [], []`, `wrong = [] if off else wrong` and `steps = [0] if off else check_steps(raw)` each give
+   `1 failed, 42 passed` (the new test only); the copied real code gives 43 passed.
+4. IMPLEMENTATION: 253 -> 254 of the 663 never mapped (663 - 409). It was the only occurrence in the diff.
+   WRONG, the 254 as well: it is what job 57198964 left unmapped, not what was never mapped (see the next section).
+- Nits: PASS IF on the "objects:" and "fixtures in goal:" names restored; the test header now separates observed
+  (2026-12-27) from still open, and its open list matches IMPLEMENTATION's, numpy integer addresses included.
+- All 15 paste-back commands run as written (only `<jobid>` replaced) on output from the real script against the fake
+  LIBERO, 24 scenarios, in a scratch directory; `sacct` was a stub, so its format string is untested. The awk filter
+  and the diff, which print nothing when all is well, were each seen to print on a doctored file.
+- `pytest -q`: 516 passed in 76 s (53 s at the first build; `tests/test_t5_map.py` alone takes 0.6 s). Ruff gate,
+  py_compile and `git diff --check` clean.
+
+### 5.2b third pass: last small fixes (base 89777ff, user's yes)
+
+1. The count of scenarios never mapped is 246, not 254 and not 253. Job 57198964 mapped 409 and left 254 unmapped;
+   the `e1_prove` trial had mapped 8 of those 254. The first build's 253 was wrong, and the first fix's 254 was itself
+   wrong: it repeated the job's unmapped number as "never mapped". Corrected in IMPLEMENTATION.
+2. `map_objects.py`: the two comments that still said UNVERIFIED (region-name rule, `task_name` match) now say what
+   the runs of 2026-12-27 showed (16 trial scenarios, 409 of the 663). Comments only: the script's AST is identical to
+   the one before this pass. The placement-generator UNVERIFIED stays.
+3. Two new tests for mutants the review found surviving (the 26 of 26 above did not include them):
+   `test_the_scenario_is_flagged_when_only_the_first_goal_object_is_off` and
+   `test_a_flagged_scenario_is_in_the_count_of_states_logged_true`. Written after the code, so shown against mutants
+   (scratch copy; unmutated copy 45 passed):
+   - (a) the scenario's flag taken from the last goal object only: `1 failed, 44 passed` (the first new test);
+   - (b) flagged scenarios left out of the logged-true a/b count: `1 failed, 44 passed` (the second new test).
+- `pytest -q`: 518 passed in 92 s (over §3.2's minute; `tests/test_t5_map.py` alone takes 0.8 s). Ruff gate,
+  py_compile and `git diff --check` clean. CLUSTER CHECK T5/5.2b: commands and criteria unchanged.

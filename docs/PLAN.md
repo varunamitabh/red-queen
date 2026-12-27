@@ -303,7 +303,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Result impact: none. The hooks and the log format do not change.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **5.2b The map script lists objects that start off their table, and no longer stops on them.** Added 2026-12-27 after 5.3 stopped at task_index 1958, where the moka pot falls to the floor by step 2 (user: count them first, decide the D-12 treatment after).
+- [x] **5.2b The map script lists objects that start off their table, and no longer stops on them.** Added 2026-12-27 after 5.3 stopped at task_index 1958, where the moka pot falls to the floor by step 2 (user: count them first, decide the D-12 treatment after).
   - A goal object is **off at the start** if its logged height (body origin) is more than 5 cm below its table top at any of the first 10 logged steps (0.5 s, judged too soon for the arm to have caused it). An episode shorter than 10 steps is checked over the steps it has.
   - Every object in the map gets `off_at_start` (true or false). The scenario stays in the map with every other check unchanged. This replaces 5.2's stop on a low start.
   - Per flagged object the output names the scenario, the object, the first step it was low, its height there and its table top. At the end it gives the count of flagged scenarios out of all, always, also when 0, and by base task and table top, so that a wrong table height (many flags at one height) stays visible.

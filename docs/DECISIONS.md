@@ -106,4 +106,4 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Why:** it reads only the current simulator state, not later steps or the outcome. The 10 cm is a chosen margin, not tuned on data: well under the height of the tables (0.41 m and up), and in free fall it adds about 0.14 s, or 3 steps.
 - **Limits:** a lower bound. Failures that never meet it get no lead time and are counted. If an object comes back above the table after the rule fired, or the episode then succeeds, the rule is wrong and no lead time is reported (PLAN 5.5). The E1 alarm results were already known when the rule was fixed. No LIBERO-10 goal lies below its table (goals read 2026-12-26, PLAN 5.1).
 - **Affects:** lead time in E1 (D-10). The E1 verdict (D-11) does not change.
-- **Implemented in:** `redqueen/oracle.py`, `scripts/analyze_lead.py`, `scripts/hpc/map_objects.py` (`off_at_start`), on branch `rq-t5-lead-time`, not merged.
+- **Implemented in:** `redqueen/oracle.py`, `scripts/analyze_lead.py`, `scripts/hpc/map_objects.py` (`off_at_start`); T5, merged into `main` 2026-12-27.

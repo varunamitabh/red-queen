@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.17 (2026-12-27). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.18 (2026-12-27). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -340,7 +340,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **Expect small numbers.** At this alarm level inconsistency caught 115 of 538 failures and disagreement 163. If 100 failures had an irrecoverable step and the alarms fell on them at the same rate, about 21 and 30 would be caught at all, and fewer in time.
 
-**Gate T5:** 5.2 and 5.4 have a reviewer PASS; 5.1, 5.3 and 5.5 are answered, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-27; not merged.**
+**Gate T5:** 5.2 and 5.4 have a reviewer PASS; 5.1, 5.3 and 5.5 are answered, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-27; merged into `main` the same day.**
 
 **Not in T5.** Logging the object map in new rollouts (worth doing before the next large run, but it changes the hooks and the log format); an out-of-reach or toppled rule; the failure-phase taxonomy (phase step 6), which can reuse the map; any change to the monitor, the alarm level, the oracle's success, the validity gate, the splits or the exam.
 
@@ -369,3 +369,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-26 v0.15: D-12 fires 10 cm below the table top; 5.2 checks starting heights.
 - 2026-12-27 v0.16: 5.2b added, scenes broken from the start left out of 5.4 (D-12 amended); 5.5 run, Gate T5 met.
 - 2026-12-27 v0.17: 5.6 added, two leftovers before the merge.
+- 2026-12-27 v0.18: T5 done and merged.

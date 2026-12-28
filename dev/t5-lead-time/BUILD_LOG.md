@@ -610,3 +610,21 @@ py_compile, the ruff gate and `git diff --check` clean.
 Noticed, not changed (not map_objects commands with osmesa): README's map command sets no MUJOCO_GL, so
 `env.sh`'s egl applies, and on a node where egl does not import it would fail; `smoke.sbatch` still falls back
 to osmesa, which fails to import on this cluster (also on `main`).
+
+## Merge preparation: `main` (efc4c01) into `rq-t5-lead-time` (dd7d150), ENGINEERING §11.2 item 7
+
+Conflict resolution only, so no test-first phases. `git merge --no-ff --no-commit main` was in progress;
+nothing staged or committed here.
+
+- `docs/RESULTS.md` (the only unmerged file): both entries kept word for word, newest first: the T5 result
+  from `main`, then the branch's code-change entry, then E1 of 2026-12-26. Entries not reworded.
+- `docs/IMPLEMENTATION.md`, row `map_objects.py`: "The version with the flag has not run there. That job left
+  254 of the 663 unmapped; the trial on `e1_prove` had mapped 8 of them, so 246 have never been mapped:
+  CLUSTER CHECK T5/5.2b." was made false by job 57228895 (PROGRESS, T5). Replaced by "The version with the flag
+  then mapped all 663 scenarios of `e1_full`, 0 invalid, and flagged one of them, task index 1958 (CLUSTER
+  CHECK T5/5.2b, job 57228895, user, 2026-12-27)."
+- `README.md`: unchanged; no sentence about the map, lead time or recovery time is false.
+- Left as they are because they stay open: 0.41 as the living-room table top, fixtures outside the logged
+  state, the 8 unexplained goal disagreements (so the joint order and `check_success()` items stay
+  "unverified"), and which of egl or disabled worked. The tests item's "`e1_full` up to scenario 410" is a true
+  account of those earlier runs and is also unchanged.

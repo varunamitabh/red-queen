@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.15 (2026-12-26). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.17 (2026-12-27). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -293,7 +293,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 - [C] **5.1 Read the simulator source (user, no GPU).** Done 2026-12-26; findings in PROGRESS, nothing breaks D-12. The orchestrator supplies read-only commands. They settle: what `get_sim_state` returns and in what order; how to get a joint's position address; how a scenario's goal and its objects are listed; the name of the table and where its top surface is, in each of the LIBERO-10 scenes; that no LIBERO-10 goal lies below it; whether an environment can be built without rendering. **Any answer that breaks the rule above comes back to the user before 5.2.**
 
-- [ ] **5.2 A script maps object names to state columns.**
+- [x] **5.2 A script maps object names to state columns.**
   - New `scripts/hpc/map_objects.py`, run on the cluster. For each scenario in a finished log it builds the environment once, without a policy, and writes one JSON row: scenario key, state width, goal, and for each goal object its name, first column and table-top height. The log is only read; the map goes to a new file (I7).
   - It proves its own map: it loads logged states into the simulator, compares each object's position there with the mapped columns, and re-evaluates the goal against the logged `raw_success`.
   - It stops on: a state width that differs from the model's, a goal object with no free joint that is not a known fixture, a goal object that starts more than 5 cm below its table top (the height or the origin is not what D-12 assumes), a scenario that cannot be built, an output file that exists.
@@ -303,27 +303,44 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Result impact: none. The hooks and the log format do not change.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **5.3 CLUSTER CHECK: build the map (user, no GPU).** First the 16 scenarios of `e1_prove`, which also gives the time per scenario; then all 663. Pass if every scenario is mapped, every checked object position agrees to within 0.1 mm, and the goal agrees with `raw_success` on at least 99% of checked states (logged states are rounded to float32, so contact at the edge may flip). It prints no drop counts, so the rule stays blind.
+- [x] **5.2b The map script lists objects that start off their table, and no longer stops on them.** Added 2026-12-27 after 5.3 stopped at task_index 1958, where the moka pot falls to the floor by step 2 (user: count them first, decide the D-12 treatment after).
+  - A goal object is **off at the start** if its logged height (body origin) is more than 5 cm below its table top at any of the first 10 logged steps (0.5 s, judged too soon for the arm to have caused it). An episode shorter than 10 steps is checked over the steps it has.
+  - Every object in the map gets `off_at_start` (true or false). The scenario stays in the map with every other check unchanged. This replaces 5.2's stop on a low start.
+  - Per flagged object the output names the scenario, the object, the first step it was low, its height there and its table top. At the end it gives the count of flagged scenarios out of all, always, also when 0, and by base task and table top, so that a wrong table height (many flags at one height) stays visible.
+  - It says nothing about objects that go low after step 10: the rule stays blind to drops.
+  - Files: `scripts/hpc/map_objects.py`, `tests/test_t5_map.py`, IMPLEMENTATION, the task's BUILD_LOG with a new CLUSTER CHECK.
+  - Tests: low at step 0; first low at steps 9 and 10 (0-based; only the first is flagged); exactly at and just past 5 cm; one of two objects low; a short episode; the count line at 0; the run goes on after a flagged scenario; a position mismatch still stops it.
+  - Result impact: none. The logs, the gate and the E1 numbers do not change.
 
-- [ ] **5.4 The analysis reports lead time and recovery time.**
+- [C] **5.3 CLUSTER CHECK: build the map (user, no GPU).** First the 16 scenarios of `e1_prove`, which also gives the time per scenario; then all 663. Pass if every scenario is mapped, every checked object position agrees to within 0.1 mm, and the goal agrees with `raw_success` on at least 99% of checked states (logged states are rounded to float32, so contact at the edge may flip). It prints no drop counts, so the rule stays blind.
+
+- [x] **5.4 The analysis reports lead time and recovery time.**
   - New `scripts/analyze_lead.py`, taking the log and the map. It reuses the held-out alarms of 4.2 and `conformal.lead_time`, joined by (suite, index), never by position.
+  - Scenarios with any goal object `off_at_start` in the map are left out of every lead-time and recovery figure, and are counted and named in the output, also when there are none (D-12, amended 2026-12-27). They stay in the alarm fit, so the alarms are exactly those of E1. A map row without `off_at_start` stops the script.
   - Lead time per score and for the timestep baseline, unseen-task row first: failures with an irrecoverable step; how many of them were warned before it, warned too late, never warned, or not judged, with Wilson intervals; the median and range of the lead among those warned; false alarms beside it.
   - Also printed: irrecoverable failures by family and base task, and the step at which they happen.
   - Recovery: the share of successes and of failures with at least one recovery, recoveries per episode, median length, and the share of time to success spent on them.
   - Files: the script, `redqueen/oracle.py` (the rule, since it reads privileged state), tests, IMPLEMENTATION, README, RESULTS.
   - Edge cases and patterns: irrecoverable at step 0; two objects falling; alarm at the same step; no alarm, stored as nan; a threshold that could not be fitted; a lift of 9 and of 10 steps, or still going at the end; a log scenario missing from the map; no irrecoverable failure at all (P2); the monitor never sees the state (P10).
-  - Tests: hand-made paths with known fall, alarm and lift steps; shuffling the map's rows changes nothing; the scores are identical with and without the map.
+  - Tests: an off-at-start failure and an off-at-start success change no figure except the left-out count, and are named; the alarms are identical with and without the exclusion; hand-made paths with known fall, alarm and lift steps; shuffling the map's rows changes nothing; the scores are identical with and without the map.
   - Result impact: a new quantity. No earlier number changes meaning, and the E1 verdict (D-11) is untouched.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **5.5 CLUSTER CHECK: lead time on `e1_full` (user, no GPU).** Judged by rules fixed now; the first that applies decides:
+- [C] **5.5 CLUSTER CHECK: lead time on `e1_full` (user, no GPU).** Run 2026-12-27: the second rule decides, too few to judge (2 of 537 failures; RESULTS). Judged by rules fixed now; the first that applies decides:
   - **An object comes back above the 10 cm line after the rule fired, or the episode succeeds:** the rule is wrong. Report no lead time and bring those episodes to the user.
   - **Fewer than 30 failures with an irrecoverable step:** too few to judge. Report the count, which is itself a finding: these failures are mostly not drops off the table.
   - **Otherwise:** report the warned share per score beside the timestep baseline's. Give a median lead only for a score that warned at least 10 failures. There is no pass mark and no "better than" claim.
 
+- [x] **5.6 Two leftovers before the merge.** Approved by the user 2026-12-27 ("Fix, then merge").
+  - **Cluster commands:** every command on the branch that tells the user to run `map_objects.py` with `MUJOCO_GL=osmesa` tries `egl` first, then `disabled`, and prints the one it used. `osmesa` failed on import on this cluster (job 57207694). Which of the other two worked in job 57228895 was not reported, so nothing may say. Records of what was run in the past stay as they are, with a note.
+  - **Missing test:** a failed episode that touched the goal but never held it long enough must count as a failure in `analyze_lead.py`, and so stay out of the successes the alarm threshold is fitted on. The code is right today, so the test is proved by a mutant that takes "touched" for success.
+  - Files: `dev/t5-lead-time/BUILD_LOG.md`, `tests/test_t5_lead.py`, and any other branch file that gives the `osmesa` command. No change to `redqueen/` or to what a script computes.
+  - Result impact: none.
+  - Checkpoint: the suite passes; the mutant fails the new test; §11.6 lint.
+
 **Expect small numbers.** At this alarm level inconsistency caught 115 of 538 failures and disagreement 163. If 100 failures had an irrecoverable step and the alarms fell on them at the same rate, about 21 and 30 would be caught at all, and fewer in time.
 
-**Gate T5:** 5.2 and 5.4 have a reviewer PASS; 5.1, 5.3 and 5.5 are answered, with the result in RESULTS.md. Then the user decides on the merge.
+**Gate T5:** 5.2 and 5.4 have a reviewer PASS; 5.1, 5.3 and 5.5 are answered, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-27; not merged.**
 
 **Not in T5.** Logging the object map in new rollouts (worth doing before the next large run, but it changes the hooks and the log format); an out-of-reach or toppled rule; the failure-phase taxonomy (phase step 6), which can reuse the map; any change to the monitor, the alarm level, the oracle's success, the validity gate, the splits or the exam.
 
@@ -350,3 +367,5 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-26 v0.13: T5 (lead time and recovery time) proposed.
 - 2026-12-26 v0.14: T5 approved.
 - 2026-12-26 v0.15: D-12 fires 10 cm below the table top; 5.2 checks starting heights.
+- 2026-12-27 v0.16: 5.2b added, scenes broken from the start left out of 5.4 (D-12 amended); 5.5 run, Gate T5 met.
+- 2026-12-27 v0.17: 5.6 added, two leftovers before the merge.

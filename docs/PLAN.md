@@ -389,7 +389,7 @@ An interval that resamples whole tasks is printed beside the number. If it cross
   - Result impact: BREAKS LOG FORMAT (new fields). No earlier number changes meaning.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **6.3 The analysis.** New `scripts/analyze_e0.py`.
+- [x] **6.3 The analysis.** New `scripts/analyze_e0.py`. Done 2026-12-28 (`d32067f`).
   - Per arm and suite: first-frame and stable success with Wilson intervals, beside the table above; the equal-weight mean with its task-resampled interval; the verdict; per-task rates.
   - The four tasks whose start states settle differently from MuJoCo 3.4.0 on (Spatial 5, LIBERO-10 0, 1 and 7) are also listed separately. They stay in the judged mean.
   - Arm P against arm R on the 400 shared starts: difference and exact McNemar.

@@ -118,4 +118,4 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **MuJoCo stays at 3.8.1** (user, 2026-12-27): E0 is meant to test the setup we have. From 3.4.0 some stored start states settle differently (Spatial task 5; LIBERO-10 tasks 0, 1 and 7). Those four are listed separately and stay in the judged mean; losing all of Spatial task 5 would lower it by at most 2.5 points. The alternative, a version below 3.4 in a separate environment, would no longer test our setup.
 - **Limits:** the second line rests on one user's run of 100 trials per suite. E0 tests our install, not stock LIBERO.
 - **Affects:** what E0 reports. No earlier number changes.
-- **Implemented in:** the launcher, `scripts/hpc/run_eval.py --original-tasks`, `redqueen/originals.py` and `scripts/hpc/e0.sbatch` (T6/6.2, branch `rq-t6-e0`); the analysis not yet (6.3).
+- **Implemented in:** the launcher, `scripts/hpc/run_eval.py --original-tasks`, `redqueen/originals.py` and `scripts/hpc/e0.sbatch` (T6/6.2, branch `rq-t6-e0`); the analysis, `scripts/analyze_e0.py` (T6/6.3, same branch).

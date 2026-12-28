@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.18 (2026-12-27). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.19 (2026-12-27). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -344,6 +344,72 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **Not in T5.** Logging the object map in new rollouts (worth doing before the next large run, but it changes the hooks and the log format); an out-of-reach or toppled rule; the failure-phase taxonomy (phase step 6), which can reuse the map; any change to the monitor, the alarm level, the oracle's success, the validity gate, the splits or the exam.
 
+## T6: E0, does our setup reproduce the published SmolVLA numbers? (worktree `t6-e0`, branch `rq-t6-e0`, from `main`) — PROPOSED 2026-12-27, not approved
+
+**Why.** Every result so far uses perturbed tasks, where stable success is 19% (E1). Without an unperturbed run nobody can tell how much of that is the perturbations, the checkpoint, or a fault in our setup. DESIGN asks for E0 before the first release.
+
+**What the sources say** (read 2026-12-27; web pages and public repositories, nothing run).
+
+| Source | Checkpoint | Actions run per plan | Trials per suite | Spatial | Object | Goal | Long | Mean |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SmolVLA paper, Table 2 (arXiv 2506.01844) | the paper's own | 1 | 100 | 90 | 96 | 92 | 71 | 87.3 |
+| User report, LeRobot issue 2354 (2025-11-01) | **ours**, `HuggingFaceVLA/smolvla_libero` | 1 | 100 | 73 | 91 | 83 | 43 | 72.5 |
+| arXiv 2611.38676, Table 25 | `lerobot/smolvla_libero` | 10 | 500 | 75.4 | 92.8 | 89.0 | 70.6 | 82.0 |
+| The same | the same | 50 | 500 | 58.8 | 69.0 | 77.6 | 46.8 | 63.1 |
+
+- **Our checkpoint is not the paper's model.** Its config has an action expert 0.5 times the backbone's width and no cut to the first 16 backbone layers, and the file holds 605M parameters. The paper's main model has 450M, a width of 0.75 and 16 layers. The two public checkpoints are different weights (different SHA-256). DESIGN's "450M, reported at 87.3%" therefore describes the paper's model, not the one we run. No official score for our checkpoint was found; other users' partial reports for it, or probably for it, put Long at 38 to 51.
+- **We replan every 10 actions; the paper and our checkpoint's config replan after every action.** In the paper's ablation 1 and 10 score alike (80.3 and 82.8) and 50 is far worse (51.8).
+- **Published success counts the first frame the goal holds.** Ours needs 10 steps in a row. E0 reports both and compares only the first with published numbers.
+- **The 40 original tasks can run in the installed LIBERO-plus.** At our pinned commit it holds their task files and start states, all identical by hash to stock LIBERO's, but it registers only the perturbed variants. 18 of the simulator's code files differ from stock LIBERO, so E0 tests our install, not stock LIBERO.
+- **The MuJoCo version can move scores.** From 3.4.0 some stored start states settle differently (LeRobot issue 4390): Spatial task 5 (one SmolVLA fine-tune fell from 80% to 28% on it), and LIBERO-10 tasks 0, 1 and 7. Our version is not recorded; the setup script accepts 3.0.0 up to, not including, 3.9.0, so an affected one is likely if it took the newest. In that case this also touches E1 and E2, by an amount nobody has measured.
+
+**Design.** Two arms on the original 40 tasks, with our hooks on, K=4 and seed 1000:
+
+- **Arm P (the paper's protocol):** replan after every action, start states 0 to 9 of each task: 400 episodes. Only this arm is judged.
+- **Arm R (our protocol):** replan every 10 actions, start states 0 to 29 of each task: 1200 episodes. Description only.
+- DESIGN says 10 episodes per task and 3 seeds. LeRobot starts trial i from stored state i whatever the seed, so three seeds would repeat the same 10 starts. Arm R uses 30 different starts for the same cost.
+- **Cost, estimated from the calibration timings:** at most about 13 GPU-hours for arm P and 7 for arm R, if every episode fails; less with successes. Split by arm and suite into 8 jobs; the longest is about 5 hours.
+
+**The verdict, fixed now.** The number judged is arm P's first-frame success, averaged over the four suites with equal weight. The first rule that applies decides:
+
+1. **An episode is missing, or a check of 6.4 fails:** no verdict.
+2. **77.3% or more** (at most 10 points under the paper, DESIGN's line): our setup is in line with the paper.
+3. **62.5% or more** (at most 10 points under the user report for our checkpoint): below the paper, in line with what another user got from this checkpoint. That is no evidence of a fault in our setup, and it does not prove there is none.
+4. **Below 62.5%:** our setup is suspect. Nothing new is run on it until the cause is found, and the E1 and E2 entries get a caveat.
+
+An interval that resamples whole tasks is printed beside the number. If it crosses one of the lines, the entry says the verdict is not settled by this run. Any suite more than 20 points under the user report is named for a closer look, whatever the verdict. The yardstick in rule 3 is one user's run of 100 trials per suite, so it is weak.
+
+- [ ] **6.1 Read the installed versions (user, no GPU).** The orchestrator supplies read-only commands. They settle: the MuJoCo, robosuite and LeRobot versions; the checkpoint's hash against the public one (`71d9563c...`) and its config; that the original task files and start states are on disk; that `lerobot-eval` takes the suite's step limit (280, 280, 300, 520). **A MuJoCo of 3.4.0 or later, or another checkpoint, comes back to the user before 6.2.**
+
+- [ ] **6.2 Run the original tasks through the existing launcher.**
+  - `run_eval.py --original-tasks` registers a suite's 10 original tasks, in stock LIBERO's order, in place of its variants, for that process only. New `scripts/hpc/e0.sbatch` runs one arm and one suite per array task and refuses an existing directory (I7).
+  - Every row records `original_tasks`, the start-state number and the replanning interval. Task 0 of the originals and variant 0 are different scenarios with the same `(suite, index)`, so every script that looks up variants must refuse such rows (I5, P7); `summarize_rollouts.py` would mislabel them today.
+  - Files: `run_eval.py`, the hooks and recorder only for the new fields, `check_logs.py`, `e0.sbatch`, the scripts that must refuse, tests, IMPLEMENTATION, RESULTS.
+  - Edge cases and patterns: variants still registered without the flag; an unknown suite; a missing file; several episodes per task, never run here before; start states that skip or repeat after a success; the sealed exam stays out of reach (I1).
+  - Result impact: BREAKS LOG FORMAT (new fields). No earlier number changes meaning.
+  - Checkpoint: the suite passes; §11.6 lint.
+
+- [ ] **6.3 The analysis.** New `scripts/analyze_e0.py`.
+  - Per arm and suite: first-frame and stable success with Wilson intervals, beside the table above; the equal-weight mean with its task-resampled interval; the verdict; per-task rates.
+  - Arm P against arm R on the 400 shared starts: difference and exact McNemar.
+  - Invalid episodes are counted with reasons. Published numbers drop none, so if there are any the mean is also given with them included, and the verdict uses that one.
+  - Tests: each verdict line at, just above and just below it; a missing episode and a repeated start state stop the verdict; first-frame and stable success kept apart; equal weights with unequal suites; pairs matched by (suite, task, start state), never by position.
+  - Result impact: a new quantity.
+  - Checkpoint: the suite passes; §11.6 lint.
+
+- [ ] **6.4 CLUSTER CHECK (user, GPU).** First a trial, 2 episodes per task in both arms (160 episodes), to check that the original tasks load with clean instructions, that start states 0 and 1 are used and differ, that the step limits hold, and the time per episode. Its success rates are not read as a result. Then the full run, judged by the rules above.
+
+**Gate T6:** 6.2 and 6.3 have a reviewer PASS; 6.1 and 6.4 are answered, with the result in RESULTS.md. Then the user decides on the merge.
+
+**For the user to decide with the approval** (the draft holds the recommended choice):
+
+- **Which checkpoint.** Ours only, since E1 and E2 used it. `lerobot/smolvla_libero` is closer to the paper's model and has the better-documented score; adding it means a download of about 0.9 GB and up to 20 more GPU-hours. It matters more for E3, which fine-tunes.
+- **Arm R's starts.** 30 different ones, against DESIGN's 3 seeds on the same 10.
+
+**On approval** the orchestrator corrects DESIGN's description of the checkpoint and its E0 row, and records the verdict rule in DECISIONS.
+
+**Not in T6.** Stock LIBERO in its own environment, and an arm without our hooks: both are the first diagnostics if rule 4 applies. LIBERO-90; the other checkpoint; any perturbed task; any change to the oracle, the validity gate, the splits or the exam.
+
 ## Next tasks (to be planned after T0 and the open questions)
 
 Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). Two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit). `docs/IMPLEMENTATION.md` ("Tests") and a comment in `tests/test_t1_hook_check.py` still call "unhooked success means the predicate fired" unverified; T1/1.3 run A closed it (T1 merge audit). Cleaning leaves a stray "moved" at the end of 187 LIBERO-Goal Objects Layout instructions (for example id 1913), and the test regex misses it; no LIBERO-10 name is affected (T2 research).
@@ -370,3 +436,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-27 v0.16: 5.2b added, scenes broken from the start left out of 5.4 (D-12 amended); 5.5 run, Gate T5 met.
 - 2026-12-27 v0.17: 5.6 added, two leftovers before the merge.
 - 2026-12-27 v0.18: T5 done and merged.
+- 2026-12-27 v0.19: T6 (E0) proposed.

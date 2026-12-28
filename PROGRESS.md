@@ -10,7 +10,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-27)
 
-- **Resume here:** T0 to T5 are merged into `main`. T5 (lead time) ended 2026-12-27 as **too few to judge**: only 2 of 537 E1 failures have a goal object fall off the table (RESULTS). No task is approved or running. What comes next is the user's choice: see "Opened by T5" and "Proposed" below.
+- **Resume here:** T0 to T5 are merged into `main`. T5 (lead time) ended 2026-12-27 as **too few to judge**: only 2 of 537 E1 failures have a goal object fall off the table (RESULTS). No task is approved or running. **T6 (E0) is drafted in PLAN and waits for the user's yes**; nothing of it has started.
 - **E1 in one line (T4, 2026-12-26):** at step 150, inconsistency predicts failure (AUROC 0.622, 0.559 to 0.698, p 0.00095); disagreement and feature drift are inconclusive. As an alarm it is weak (21% of failures caught at 11% false alarms). Action norm also separates outcomes, in the direction not assumed; that is a hypothesis for new data, and it was not tested against inconsistency.
 - **The E1 verdict rule (D-11, PLAN 4.3 and 4.4) is frozen.** Held-out alarm rates on the T1 and T3 logs were seen on 2026-12-24, after the rule was committed (RESULTS 2026-12-24). Do not change it because of any number.
 - **LeRobot facts from the user's source reads (2026-12-24):** `control_freq` is at `LiberoEnv._env.env.control_freq`, default 20; `_env` is created lazily, and the hooks read it after the reset that creates it (reviewer, 4.6); the controller is `OSC_POSE` with relative control.
@@ -67,7 +67,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 3. **A simulator that keeps running while the policy computes** (the user's question, 2026-12-24). It changes what success means, so it would be its own experiment.
 4. **An irrecoverable-failure rule and recovery time**, needed for the lead time D-10 asks for. Today, extra steps spent recovering are counted in the elapsed time but not labelled, and "stalled" looks at commanded motion only. It needs object positions mapped to columns of the logged state. **Approved 2026-12-26 as T5; run 2026-12-27, too few drops to judge.**
 5. **AUPRC for E1.** DESIGN lists it beside AUROC, and the RESULTS entry has none. First check whether the saved `e1_full` analysis output holds it (on the cluster; the user has to look).
-6. **E0: reproduce the published SmolVLA numbers** (DESIGN, E0). It needs its own cluster run on the four standard suites; the E1 rollouts cannot stand in for it.
+6. **E0: reproduce the published SmolVLA numbers** (DESIGN, E0). It needs its own cluster run on the four standard suites; the E1 rollouts cannot stand in for it. **Drafted 2026-12-27 as T6 (PLAN), not approved.** Found while drafting: our checkpoint is not the model behind the paper's 87.3%, and the cluster's MuJoCo version is not recorded, though 3.4.0 and later move some LIBERO-10 start states. The second could touch E1 and E2, so PLAN 6.1 reads it first.
 
 ## Open questions for the user
 

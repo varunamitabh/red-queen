@@ -180,3 +180,23 @@ def bootstrap_lift_ci(
     ratios = ra[ok] / ru[ok]
     low, high = np.percentile(ratios, [2.5, 97.5])
     return (float(fa.mean() / fu.mean()), float(low), float(high))
+
+
+SUITE_MEAN_DRAWS = 10000  # of suite_mean_task_ci; E0's report names it
+
+
+def suite_mean_task_ci(hits: np.ndarray, n: np.ndarray) -> tuple[float, float]:
+    """95% percentile interval of the equal-weight mean of suite rates, resampling whole tasks, with seed 0.
+
+    hits[s, i] of the n[s, i] episodes of task i of suite s succeeded. Each draw takes every suite's tasks with
+    replacement from that suite alone, and averages the suites' rates. Every task needs an episode.
+    """
+    hits, n = np.asarray(hits, dtype=float), np.asarray(n, dtype=float)
+    if not (n > 0).all():
+        raise ValueError("every task needs at least one episode")
+    n_suites, n_tasks = n.shape
+    draws = np.random.default_rng(0).integers(0, n_tasks, size=(SUITE_MEAN_DRAWS, n_suites, n_tasks))
+    suite = np.arange(n_suites)[None, :, None]
+    rates = hits[suite, draws].sum(axis=2) / n[suite, draws].sum(axis=2)
+    low, high = np.percentile(rates.mean(axis=1), [2.5, 97.5])
+    return (float(low), float(high))

@@ -203,3 +203,234 @@ a difference of 0 between states 0 and 1; an invalid episode; an unsuccessful ep
 time product over 43200 s.
 
 PASTE BACK: the `expected:` line and the path printed under it, the output of A, of the `grep` and of the Python check in C, and the `git log --oneline -1` line.
+
+## Step 6.3: the analysis (base 099e7e7)
+
+### Micro-plan
+
+Files and functions:
+- `scripts/analyze_e0.py` (new): own reader of `<tag dir>/<P|R>/<suite>/episodes.jsonl`; `log_problems` (rule 1);
+  `suite_counts`, `equal_weight_mean` (Fraction), `verdict_rule`, `crosses`; report sections; `main`.
+- `redqueen/stats.py`: `suite_mean_task_ci` (resamples whole tasks within each suite; `task_bootstrap_ci` gives the
+  interval of one pooled rate and no draws, so it cannot average four suites).
+- Reused, not rewritten: `originals.ORIGINAL_TASKS`, `language.clean_instruction`, `pairing.rate` (Wilson) and
+  `pairing.paired_lines` (exact McNemar). `read_rows`, `logged_rows` and `refuse_original_tasks` are untouched.
+- `tests/test_t6_analysis.py` (new; no existing test file edited), IMPLEMENTATION, RESULTS.
+
+Invariants: I3 (invalid counted with reasons; the judged mean includes them by D-13, the mean without them is
+printed beside it), I5/P7 (rows must be originals with the original name at their index), I6 (every setting read
+from the row), I8 (Wilson and n on every rate, McNemar on pairs). Patterns: P2 (zero-width interval warned), P4,
+P7, P8 (other logs under the directory are named), P12, P15. §5: a trial directory, missing suite or arm, repeated
+and extra start states, truncated line, first_success_step 0, exact 77.3 / 62.5 / 20 points, all invalid pairs.
+
+§7 impact: a new quantity (E0's report). No earlier number changes; no log-format change.
+
+Worked examples:
+- 310 of 400 first-frame successes = 77.50% (rule 2); 309 = 77.25% (rule 3); 250 = 62.50% (rule 3); 249 (rule 4).
+- Suites 817, 856, 821, 598 of 1000: exactly 77.3% (rule 2); the float mean is 0.7729999999999999 (rule 3).
+- Spatial 53 of 100 is exactly 20 under 73 (not named); 52 is named.
+- Arm R replans every 10: an episode of 280 steps has 28 calls, one of 10 steps has 1, one of 11 has 2.
+- Pair key (libero_spatial, 1, 4): task_index 1, stored start state 4; arm R states 10 to 29 are in no pair.
+
+### Test-first record
+
+Skeleton `analyze_e0.py` (stubs returning 0 / None / "not written") and `suite_mean_task_ci`, tests written, then
+`pytest tests/test_t6_analysis.py`: 80 failed, 1 passed, all on assertions (the job-arguments test reached its last
+line: `Left contains one more item: 'not written'`). The 1 that passed asserts that no "without invalid" line is
+printed. Found by the tests during the build: a suite with no valid episode divided by zero.
+Added after the code, shown by mutants: the empty log, the script's exit status, the two "end rounded a hair under
+the line" cases of `crosses`, the per-task "without invalid" line.
+
+### Mutants (scratch copy outside the worktree; 26 run, 26 caught)
+
+Judge stable success (17 fail); step 0 read as false (12); float mean (1); pooled mean (2); `>` for `>=` at 77.3 (2)
+and at 62.5 (2); verdict without invalid episodes (2); pairs by position (1); coverage compared as sets (2); rule 1
+on arm P only (8); exit 0 on no verdict (40); `main()` without `sys.exit` (1); settings read from the first row only
+(7); extra lerobot_args allowed (1); no step-limit check (1); no call-count check (1); `crosses` strict above (1);
+`crosses` without the rounding tolerance (first run survived; two cases added, 2 fail); exactly 20 points named (3);
+invalid pairs kept (2); difference R - P (2); interval pooling the 40 tasks (2); interval resampling episodes (3);
+affected tasks off by one (1); variant rows accepted (2).
+
+### Commands and results
+
+- Import check (from `/`, PYTHONPATH=worktree): `.../.worktrees/t6-e0/redqueen/__init__.py`.
+- `PYTHONPATH="$PWD" /opt/anaconda3/bin/python -m pytest -q`: 743 passed (658 before), 128 s on a shared laptop
+  (the other builder was running). `tests/test_t6_analysis.py` alone: 85 passed, about 10 s.
+- `ruff check --isolated --target-version py310 --select E9,F,B,BLE,S110 <3 files>`: All checks passed.
+  `py_compile`: ok. No shell or SLURM script changed.
+
+### Files
+
+New: `scripts/analyze_e0.py`, `tests/test_t6_analysis.py`. Changed: `redqueen/stats.py` (one function),
+IMPLEMENTATION, RESULTS, this log. No existing test file was edited.
+
+### Judgement calls
+
+- **Arm R missing or wrong stops the verdict too** (no rate printed at all, exit 1). Rule 1 as frozen says "an
+  episode is missing, or a check of 6.4 fails" and names no arm; 6.4 is both arms. Withholding can be undone by
+  finishing arm R and rerunning the script; a verdict printed against the rule cannot. Arm R's numbers never enter
+  the verdict (tested).
+- **No rate under rule 1**, so a trial or partial directory cannot be read as a result.
+- Per arm, suite and task, rates are over all episodes (what is judged, D-13), with a second "without invalid" line
+  wherever one is invalid (I3). Arm P against R drops a pair with an invalid side, as compare_hooks does, and counts
+  them by reason.
+- Rule 1 also reads from the rows: `lerobot_args` equal to e0.sbatch's set (a changed job script needs
+  `protocol_args` changed with it; the job-arguments test fails otherwise), the step limits, and
+  `n_calls == ceil(steps / n_action_steps)` for valid episodes. A crashed episode stops the verdict (changed in the
+  fix after review 2; this said before that it counted as a failure in the judged mean).
+- "The interval crosses a line" means it holds values below the line and values at or above it.
+- A source read is not a run: that the real stack's unsuccessful episodes all end at the step limit is UNVERIFIED
+  until the trial (its PASS IF already asks for it).
+
+### CLUSTER CHECK T6/6.4 (the full run: 1600 episodes), only after the trial above has passed
+
+PURPOSE: the E0 run itself: whether our setup reproduces the published numbers, by PLAN T6's rules. Tier L proved
+only the arithmetic and the refusals, on hand-made rows.
+
+Before: the branch `rq-t6-e0` with this step committed must be on `origin` (pushed only at the user's request) and
+checked out in the cluster clone. `MUJOCO_GL` stays unset.
+
+COMMAND (from the repo root of the cluster clone; each part is for a new shell):
+
+```bash
+# 1. before submitting (login node)
+export RQ_ROOT=<as before>
+source scripts/hpc/env.sh
+git pull --ff-only && git log --oneline -1
+git status --porcelain --untracked-files=no
+echo "expected: $(pwd -P)/redqueen/__init__.py"
+(cd / && python -c "import redqueen; print(redqueen.__file__)")
+find "$RQ_ROOT/hf" -path '*smolvla_libero*' -name model.safetensors -exec sha256sum {} +
+ls "$RQ_OUT/e0"                      # must not list "e0" (the trial is e0_n2)
+```
+
+```bash
+# 2. submit: 8 array tasks. N and TAG left over from the trial would be exported into the jobs
+export RQ_ROOT=<as before>
+source scripts/hpc/env.sh
+unset N TAG
+sbatch <account/partition/GPU flags> --array=0-7 --export=ALL,RQ_ROOT=$RQ_ROOT scripts/hpc/e0.sbatch
+```
+
+```bash
+# 3. after all 8 have finished. check_logs reads every .npz: use a CPU session if the login node limits that
+export RQ_ROOT=<as before>
+source scripts/hpc/env.sh
+grep -hE "^(run dir|commit|uncommitted changes|lerobot commit|libero-plus commit|original-tasks|wall=|job OK)" \
+  slurm-rq-e0-<jobid>_*.out
+passed=0; failed=""
+for arm in P R; do for suite in libero_spatial libero_object libero_goal libero_10; do
+  out="$RQ_OUT/e0/check_${arm}_${suite}.txt"
+  python scripts/check_logs.py "$RQ_OUT/e0/e0/$arm/$suite" > "$out"; code=$?
+  echo "== $arm $suite: exit $code"
+  sed -n '/^checked /,$p' "$out"
+  if [ "$code" -eq 0 ]; then passed=$((passed + 1)); else failed="$failed $arm/$suite"; fi
+done; done
+python - "$RQ_OUT/e0/e0" <<'PY'
+import json, sys
+from pathlib import Path
+import numpy as np
+# first-frame success again, from the predicate logged at every step, without the rows' own summary
+for log in sorted(Path(sys.argv[1]).glob("*/*/episodes.jsonl")):
+    rows = [json.loads(x) for x in open(log)]
+    seen = [bool(np.load(log.parent / r["file"])["raw_success"].any()) for r in rows]
+    differ = sum(a != (r["first_success_step"] is not None) for a, r in zip(seen, rows))
+    print(f"{log.parent.parent.name} {log.parent.name}: {sum(seen)}/{len(rows)} from the .npz, rows that differ {differ}")
+PY
+# the verdict holds only for logs that passed, so it is not computed unless all 8 did
+if [ "$passed" -eq 8 ]; then
+  python scripts/analyze_e0.py "$RQ_OUT/e0/e0" > "$RQ_OUT/e0/analyze_e0.txt"; echo "exit $?"
+  cat "$RQ_OUT/e0/analyze_e0.txt"
+else
+  echo "analyze_e0 NOT run: $passed of 8 check_logs passed; failed:$failed"
+fi
+```
+
+RUN LENGTH: arm P 400 episodes, at most about 13 GPU-hours; arm R 1200, about 7 (PLAN's estimate, if every episode
+fails). The longest job about 5 h; the 12 h limit is per job.
+
+PASS IF, all of:
+- the two redqueen paths are equal; `git status` prints nothing; the model's sha256 starts `71d9563c`;
+- 8 `job OK:` lines; every job shows the same `commit:` (the one `git log` printed), `uncommitted changes to
+  tracked files: none`, `lerobot commit:` `e581c1d...` and `libero-plus commit:` `4976dc3...`;
+- 8 `exit 0` from check_logs, with `checked 100 of 100` and `n_action_steps ... 1 100` for arm P, `checked 300 of
+  300` and `10 300` for arm R, and the `OK:` line;
+- 8 lines with `rows that differ 0`, and each count equal to that suite's first-frame count in the report;
+- analyze_e0 exits 0 (so no episode crashed, in either arm) with `episodes: arm P 400, arm R 1200; none missing or
+  extra` and a `VERDICT, rule 2`, `3` or `4` line. Which rule applies is the result, not part of the check: rule 4 is a valid outcome.
+
+FAIL IF any of: `analyze_e0 NOT run` (paste the named directory's `$RQ_OUT/e0/check_<arm>_<suite>.txt`);
+`NO VERDICT` (paste its reasons); a job or check_logs fails; another commit, checkpoint or import
+path; a row that differs from its .npz or a count that differs from the report. Invalid episodes are not a failure
+by themselves: paste their reasons. A `crashed:` one is: it gives `NO VERDICT`, names the arm, suite, task and start
+state, and that array task is run again as below.
+
+To run a failed array task again: move its directory out of `$RQ_OUT/e0/e0/` and resubmit `--array=<i>`.
+
+PASTE BACK: everything parts 1 and 3 print (part 3 ends with the whole report).
+
+## Step 6.3 fix, after review 1 (FAIL); base still 099e7e7
+
+Blockers: (1) rates holding invalid episodes did not say so; (2) rule 1's "ended early without stable success" had no
+test that tells it from "never touched success"; (3) no test told arm R's interval from arm P's.
+
+Micro-plan: `analyze_e0.py` `rate_lines`, `published_lines`, `mean_and_interval`, new `mean_line` and `has_invalid`,
+`verdict_lines` (label only), `SUITE_MAX_STEPS` for `STEP_LIMIT`; tests only in `tests/test_t6_analysis.py`.
+Invariants I3, I8; patterns P2, P15. Verdict rules, thresholds and "incomplete arm R gives no verdict": unchanged.
+§7: none (no earlier number, no log field).
+
+Worked example (new test): arm P per task 6/10 with states 0 and 1 invalid in three suites, Goal 5 tasks 10/10 and
+5 at 0/10: with all, 57.5% (50 to 65); without invalid 4/8, 50% (42.5 to 57.5); Spatial 13 vs 23 under 73.
+
+Test first: `pytest tests/test_t6_analysis.py`: 3 failed, 86 passed (missing label, missing interval line). The arm-R
+and first-frame-ending tests passed on the unchanged code (test-strength blockers); the mutants below show they bite.
+
+Fixed:
+- `all episodes, invalid included` on every suite/task rate line, "ours" table row and under-the-user-report line that
+  holds an invalid episode; absent otherwise. The under-list label goes beyond the two lines the review named.
+- "without invalid" means have an interval by the same method (with the zero-width warning), or
+  `(no interval: a task has no valid episode)`.
+- `STEP_LIMIT` removed: plain `from analyze_monitor import SUITE_MAX_STEPS`, as analyze_time and analyze_lead import
+  from it. The test loader adds `scripts/` to `sys.path`; the exit-status test now runs the script as a subprocess.
+- IMPLEMENTATION: how reasons are summed up, and the two row checks it did not name.
+- CLUSTER CHECK T6/6.4 full run, part 3: analyze_e0 runs only if all 8 check_logs exit 0, else names the failed
+  directories; no `exit` or `set -e`. Run under bash with a stubbed `python`: both branches, shell stays open.
+
+Mutants (scratch copy, 14 run, 14 caught): reviewer's `first_success_step is None` (1 fail); VERDICT interval from
+arm R (2); judged mean from R (11); under list from R (6); rate lines unlabelled (2); table row unlabelled (1),
+always labelled (3); under list unlabelled (1); second interval over all rows (1); no second interval (1); no guard
+for a task without a valid episode (2); table without invalid (2); under list without invalid (2); shared Goal limit
+280 (24).
+
+Results: import from the worktree; full suite 747 passed (199 s, shared laptop); ruff and py_compile clean;
+`tests/test_t6_analysis.py` 89 passed. No other test file edited.
+
+## Step 6.3 fix, after review 2 (FAIL), third try approved by the user 2026-12-28; base still 099e7e7
+
+Blockers: (1) a 90% interval printed as "95%" passed every test; (2) a crashed episode still got a verdict. User's
+decision (D-13, PLAN rule 1): a crash in either arm means no verdict. Nits: line 118's `row["valid"] and` unseen by
+tests; `n_boot` without a caller beside a hard-coded "10000 draws"; "without invalid" interval untested with unequal
+task sizes; RESULTS date.
+
+Micro-plan: `analyze_e0.py` new `crash_problems` and `named` (shared with `coverage_problems`), `log_problems`, the
+NO VERDICT text, docstring; `stats.py` `SUITE_MEAN_DRAWS` in place of `n_boot`; tests only in
+`tests/test_t6_analysis.py`. Invariants I3, I8; patterns P8, P15. §7: none beyond the RESULTS entry of this step
+(no log field, no earlier number).
+
+The crashed row (recorder.py, lerobot_hooks.py:128): `finish(crashed=type(e).__name__)` after the chunk of the step
+that raised was added, so `steps` = steps completed (0 possible), `n_calls` can be one more than
+`ceil(steps / n_action_steps)`, `valid` false, reason `crashed: <Name>` first. Worked example: arm P, crash after 5
+steps: 6 calls; arm R, after 10 steps: 2 calls (ceil is 1). Tests write it with the real `EpisodeRecorder`.
+Goal interval case: Binomial(10, 0.2) / 10, so 95% is (0.375, 0.50) and 90% is (0.375, 0.475).
+
+Line 118's condition is not redundant and stays: D-13 keeps in the mean an episode invalid for another reason, so one
+that ended early must not stop the verdict; a crashed row must be named as a crash only. Same for line 120.
+Tests that used `crashed: X` as a generic invalid reason now use the recorder's other reasons.
+
+Test first: `pytest tests/test_t6_analysis.py` with the new tests and the old code: 5 failed, 94 passed; the 5 are
+the crash tests, each failing because a verdict was printed. The interval, pooling, other-reason and draw-count tests
+pass on the old code (test-strength items); the mutants show they bite.
+
+Mutants (scratch copy, 10 run, 10 caught): 90% interval (1 fail); 99% (5); no crash rule (5); crash rule on arm P
+only (3); reason must equal `crashed` (5); any invalid reason is a crash (10); early-end check on invalid rows (5);
+call-count check on invalid rows (3); interval averaging the tasks' own rates (1); 1000 draws (1).

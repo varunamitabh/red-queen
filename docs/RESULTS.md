@@ -2,6 +2,12 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-28: Code change: E0 can be judged (no run yet)
+
+`scripts/analyze_e0.py` (T6/6.3) applies the rules fixed before the run (PLAN T6, D-13): no verdict if an episode is missing or crashed, in either arm, or a row ran another protocol (a crash is a fault in the run, so that job is rerun; D-13); otherwise arm P's first-frame success, averaged over the four suites with equal weight and the other invalid episodes included, against 77.3% and 62.5%. It also prints an interval that resamples whole tasks within each suite, and arm P against arm R on the 400 shared starts.
+
+These are new quantities. No earlier number changes meaning. **Nothing has been measured:** the script has only run on hand-made rows. The run is CLUSTER CHECK T6/6.4.
+
 ## 2026-12-27: T5, lead time on the E1 run: too few to judge, 2 of 537 failures are drops off the table
 
 **Run.** CLUSTER CHECK T5/5.5, `scripts/analyze_lead.py` at `586549e` (branch `rq-t5-lead-time`, not merged into `main` when this was written), on the finished E1 logs `outputs/rollouts/e1_full` and their object map `$RQ_OUT/maps/e1_full_objects.jsonl` (job 57228895, CLUSTER CHECK T5/5.3). No new rollouts; the protocol is that of the 2026-12-26 E1 entry. `git status` showed one untracked file, `scripts/hpc/site.env`, and no tracked file changed. Report: `$RQ_OUT/lead_e1_full.txt`.

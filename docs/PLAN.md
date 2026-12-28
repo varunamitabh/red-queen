@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.19 (2026-12-27). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.20 (2026-12-27). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -344,7 +344,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **Not in T5.** Logging the object map in new rollouts (worth doing before the next large run, but it changes the hooks and the log format); an out-of-reach or toppled rule; the failure-phase taxonomy (phase step 6), which can reuse the map; any change to the monitor, the alarm level, the oracle's success, the validity gate, the splits or the exam.
 
-## T6: E0, does our setup reproduce the published SmolVLA numbers? (worktree `t6-e0`, branch `rq-t6-e0`, from `main`) — PROPOSED 2026-12-27, not approved
+## T6: E0, does our setup reproduce the published SmolVLA numbers? (worktree `t6-e0`, branch `rq-t6-e0`, from `main`) — APPROVED 2026-12-27
 
 **Why.** Every result so far uses perturbed tasks, where stable success is 19% (E1). Without an unperturbed run nobody can tell how much of that is the perturbations, the checkpoint, or a fault in our setup. DESIGN asks for E0 before the first release.
 
@@ -361,7 +361,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 - **We replan every 10 actions; the paper and our checkpoint's config replan after every action.** In the paper's ablation 1 and 10 score alike (80.3 and 82.8) and 50 is far worse (51.8).
 - **Published success counts the first frame the goal holds.** Ours needs 10 steps in a row. E0 reports both and compares only the first with published numbers.
 - **The 40 original tasks can run in the installed LIBERO-plus.** At our pinned commit it holds their task files and start states, all identical by hash to stock LIBERO's, but it registers only the perturbed variants. 18 of the simulator's code files differ from stock LIBERO, so E0 tests our install, not stock LIBERO.
-- **The MuJoCo version can move scores.** From 3.4.0 some stored start states settle differently (LeRobot issue 4390): Spatial task 5 (one SmolVLA fine-tune fell from 80% to 28% on it), and LIBERO-10 tasks 0, 1 and 7. Our version is not recorded; the setup script accepts 3.0.0 up to, not including, 3.9.0, so an affected one is likely if it took the newest. In that case this also touches E1 and E2, by an amount nobody has measured.
+- **The MuJoCo version can move scores.** From 3.4.0 some stored start states settle differently (LeRobot issue 4390): Spatial task 5 (one SmolVLA fine-tune fell from 80% to 28% on it), and LIBERO-10 tasks 0, 1 and 7. **Ours is 3.8.1** (user, 2026-12-27), so it is affected. This probably also touches E1 and E2, by an amount nobody has measured.
 
 **Design.** Two arms on the original 40 tasks, with our hooks on, K=4 and seed 1000:
 
@@ -379,7 +379,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 An interval that resamples whole tasks is printed beside the number. If it crosses one of the lines, the entry says the verdict is not settled by this run. Any suite more than 20 points under the user report is named for a closer look, whatever the verdict. The yardstick in rule 3 is one user's run of 100 trials per suite, so it is weak.
 
-- [ ] **6.1 Read the installed versions (user, no GPU).** The orchestrator supplies read-only commands. They settle: the MuJoCo, robosuite and LeRobot versions; the checkpoint's hash against the public one (`71d9563c...`) and its config; that the original task files and start states are on disk; that `lerobot-eval` takes the suite's step limit (280, 280, 300, 520). **A MuJoCo of 3.4.0 or later, or another checkpoint, comes back to the user before 6.2.**
+- [ ] **6.1 Read the installed versions (user, no GPU).** Partly done 2026-12-27: versions read (MuJoCo 3.8.1, robosuite 1.4.1, LeRobot 0.7.1), step limits read in LeRobot's source at `e581c1d`. Open: the MuJoCo choice, the checkpoint's hash, the files on disk (PROGRESS, "T6"). The orchestrator supplies read-only commands. They settle: the MuJoCo, robosuite and LeRobot versions; the checkpoint's hash against the public one (`71d9563c...`) and its config; that the original task files and start states are on disk; that `lerobot-eval` takes the suite's step limit (280, 280, 300, 520). **A MuJoCo of 3.4.0 or later, or another checkpoint, comes back to the user before 6.2.**
 
 - [ ] **6.2 Run the original tasks through the existing launcher.**
   - `run_eval.py --original-tasks` registers a suite's 10 original tasks, in stock LIBERO's order, in place of its variants, for that process only. New `scripts/hpc/e0.sbatch` runs one arm and one suite per array task and refuses an existing directory (I7).
@@ -401,12 +401,12 @@ An interval that resamples whole tasks is printed beside the number. If it cross
 
 **Gate T6:** 6.2 and 6.3 have a reviewer PASS; 6.1 and 6.4 are answered, with the result in RESULTS.md. Then the user decides on the merge.
 
-**For the user to decide with the approval** (the draft holds the recommended choice):
+**Decided with the approval** (user, 2026-12-27: the recommended choice in both; D-13):
 
 - **Which checkpoint.** Ours only, since E1 and E2 used it. `lerobot/smolvla_libero` is closer to the paper's model and has the better-documented score; adding it means a download of about 0.9 GB and up to 20 more GPU-hours. It matters more for E3, which fine-tunes.
 - **Arm R's starts.** 30 different ones, against DESIGN's 3 seeds on the same 10.
 
-**On approval** the orchestrator corrects DESIGN's description of the checkpoint and its E0 row, and records the verdict rule in DECISIONS.
+DESIGN's description of the checkpoint and its E0 row were corrected with the approval.
 
 **Not in T6.** Stock LIBERO in its own environment, and an arm without our hooks: both are the first diagnostics if rule 4 applies. LIBERO-90; the other checkpoint; any perturbed task; any change to the oracle, the validity gate, the splits or the exam.
 
@@ -437,3 +437,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-27 v0.17: 5.6 added, two leftovers before the merge.
 - 2026-12-27 v0.18: T5 done and merged.
 - 2026-12-27 v0.19: T6 (E0) proposed.
+- 2026-12-27 v0.20: T6 approved; 6.1 partly done.

@@ -107,3 +107,12 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Limits:** a lower bound. Failures that never meet it get no lead time and are counted. If an object comes back above the table after the rule fired, or the episode then succeeds, the rule is wrong and no lead time is reported (PLAN 5.5). The E1 alarm results were already known when the rule was fixed. No LIBERO-10 goal lies below its table (goals read 2026-12-26, PLAN 5.1).
 - **Affects:** lead time in E1 (D-10). The E1 verdict (D-11) does not change.
 - **Implemented in:** `redqueen/oracle.py`, `scripts/analyze_lead.py`, `scripts/hpc/map_objects.py` (`off_at_start`); T5, merged into `main` 2026-12-27.
+
+**D-13 — E0 is judged on the paper's protocol, by lines fixed before the run** (2026-12-27, user, with the approval of T6)
+
+- **Decision:** E0 runs our checkpoint, `HuggingFaceVLA/smolvla_libero`, on the 40 original LIBERO tasks inside the installed LIBERO-plus. The judged number is first-frame success when replanning after every action, start states 0 to 9 of each task (400 episodes), averaged over the four suites with equal weight. 77.3% or more is in line with the paper; 62.5% or more is below the paper but in line with one user's report for this checkpoint; below that our setup is suspect. A second arm uses our own protocol (replanning every 10 actions, start states 0 to 29, 1200 episodes) and is description only. Full rules: PLAN T6.
+- **Alternatives:** also run `lerobot/smolvla_libero`, which is closer to the paper's model (a download and up to 20 more GPU-hours); DESIGN's 3 seeds, which would repeat the same 10 start states; stock LIBERO in its own environment (tests another setup than the one E1 and E2 used).
+- **Why:** the paper's 87.3% belongs to a differently built model, so missing it would not by itself show a fault in our setup. The second line separates "this checkpoint is weaker" from "our setup is broken".
+- **Limits:** the second line rests on one user's run of 100 trials per suite. E0 tests our install, not stock LIBERO.
+- **Affects:** what E0 reports. No earlier number changes.
+- **Implemented in:** not yet (T6).

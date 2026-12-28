@@ -50,7 +50,7 @@ The full table, and the three deliberate cheats the project will plant to prove 
 
 | | |
 | --- | --- |
-| Policy | [SmolVLA](https://huggingface.co/HuggingFaceVLA/smolvla_libero), a 450M-parameter vision-language-action model, LIBERO checkpoint |
+| Policy | [SmolVLA](https://huggingface.co/HuggingFaceVLA/smolvla_libero), a small vision-language-action model; this LIBERO checkpoint holds 605M parameters |
 | Simulator | [LIBERO-plus](https://github.com/sylvestf/LIBERO-plus): 10,030 perturbed variants of the LIBERO tasks across 7 perturbation families, each with a difficulty level |
 | Framework | [LeRobot](https://github.com/huggingface/lerobot) for evaluation and fine-tuning, wrapped rather than forked |
 | Compute | One 24 GB GPU per job on a SLURM cluster; the core logic and tests run on a laptop |

@@ -10,11 +10,11 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-27)
 
-- **Resume here:** T0 to T5 are merged into `main`. T5 (lead time) ended 2026-12-27 as **too few to judge**: only 2 of 537 E1 failures have a goal object fall off the table (RESULTS). No task is approved or running. **T6 (E0) is drafted in PLAN and waits for the user's yes**; nothing of it has started.
+- **Resume here:** T0 to T5 are merged into `main`. T5 (lead time) ended 2026-12-27 as **too few to judge**: only 2 of 537 E1 failures have a goal object fall off the table (RESULTS). **T6 (E0) is approved (user, 2026-12-27) and is the next work.** Nothing of it is built and no task is running. Start with "T6" under Next steps: one question for the user comes before step 6.2.
 - **E1 in one line (T4, 2026-12-26):** at step 150, inconsistency predicts failure (AUROC 0.622, 0.559 to 0.698, p 0.00095); disagreement and feature drift are inconclusive. As an alarm it is weak (21% of failures caught at 11% false alarms). Action norm also separates outcomes, in the direction not assumed; that is a hypothesis for new data, and it was not tested against inconsistency.
 - **The E1 verdict rule (D-11, PLAN 4.3 and 4.4) is frozen.** Held-out alarm rates on the T1 and T3 logs were seen on 2026-12-24, after the rule was committed (RESULTS 2026-12-24). Do not change it because of any number.
 - **LeRobot facts from the user's source reads (2026-12-24):** `control_freq` is at `LiberoEnv._env.env.control_freq`, default 20; `_env` is created lazily, and the hooks read it after the reset that creates it (reviewer, 4.6); the controller is `OSC_POSE` with relative control.
-- **Pushed:** `main` on 2026-12-27 (user's request), up to and including the commit that saves this note: the T5 merge and the T6 proposal. `origin` has the task branches `rq-t5-lead-time` (at `586549e`; its later commits are in `main`), `rq-t4-e1-rerun` (at `af9d617`), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`), `rq-t2-language` (at `9c4a02e`) and `rq-t3-e2-rerun` (at `830d260`). The user's cluster clone is on `rq-t5-lead-time` at `586549e` since 2026-12-27.
+- **Pushed:** `main` on 2026-12-27 (user's request), at `3c36643`: the T5 merge and the T6 proposal. The commit that records T6's approval came after and is **not pushed**. `origin` has the task branches `rq-t5-lead-time` (at `586549e`; its later commits are in `main`), `rq-t4-e1-rerun` (at `af9d617`), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`), `rq-t2-language` (at `9c4a02e`) and `rq-t3-e2-rerun` (at `830d260`). The user's cluster clone is on `rq-t5-lead-time` at `586549e` since 2026-12-27.
 - Code base: `eb2e276` on `main` (T5 merged 2026-12-27), 582 tests. The suite took 40 to 50 s on 2026-12-27 and over a minute on a busy laptop, so it is close to the one-minute limit (ENGINEERING §3.2); the hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
 - **Cluster:** T1 (2026-12-23) found no effect of the hooks on 100 paired scenarios: 23/100 touched unhooked, 19/100 hooked, difference -4 points (-13 to +5). Stable success is 18/100. All E1 and E2 results before T1 are discarded; both have been rerun (E2 in T3, E1 in T4).
@@ -60,14 +60,29 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
     3. Done 2026-12-27 as step 5.6 (`dd7d150`). It was: small leftovers on the branch: the BUILD_LOG's cluster checks still say `MUJOCO_GL=osmesa`, which fails on this cluster (the rerun command tried `egl`, then `disabled`; which one it used was not reported); no test has a touched-only failure in the alarm fit.
   - **Opened by T5, for the user** (not planned, not approved): whether lead time needs another irrecoverable rule (out of reach, toppled), which would have to be fixed before looking at how it scores the alarms; and whether the validity gate should reject scenes where a goal object starts off its table. It passed 1958, which E1 counts as 1 of 538 failures.
 
-**Proposed, waiting for the user's yes** (none started; item 4 is now T5):
+**Approved, not started:** T6 — E0, does our setup reproduce the published SmolVLA numbers (PLAN T6, D-13), user, 2026-12-27. Worktree and branch not created yet: `.worktrees/t6-e0`, `rq-t6-e0`, from the current `main`.
+  - **6.1, first part, read by the user 2026-12-27:** mujoco 3.8.1, robosuite 1.4.1, lerobot 0.7.1, gymnasium 1.4.0, transformers 5.22.2, torch 2.15.0. LeRobot's source at `e581c1d` also says 0.7.1, and gives the step limits the plan expects: 280, 280, 300, 520 (read by the orchestrator in the public repository).
+  - **Ask the user first (PLAN 6.1): what to do about MuJoCo 3.8.1.** It is in the range where some stored start states settle differently (LeRobot issue 4390, user reports): Spatial task 5 in all 50 start states, and LIBERO-10 tasks 0, 1 and 7 in all 50 (moved by 1 cm or more). One SmolVLA fine-tune fell from 80% to 28% on Spatial task 5; no effect on success was reported for the LIBERO-10 tasks.
+    - *Recommended:* keep 3.8.1. E1 and E2 presumably ran on it (not checked), and E0 is meant to test that setup. Report the four tasks separately. If Spatial task 5 lost everything, the judged mean would drop by at most 2.5 points.
+    - *Or:* a version below 3.4 in a separate environment. It is closer to the published runs, but needs an install (user's yes) and no longer tests the setup of E1 and E2. Do not change the existing environment: E1 and E2 could then not be repeated.
+  - **6.1, still to read (user, cluster login node, read-only):** the checkpoint's hash, which should be `71d9563c8295284acba8fc2d5c19de000d6fe9ba58a406832af7ef3d221ed52f`, and whether the original task files are on disk (10 start-state files per suite expected). The commands are not tested:
+
+    ```
+    find "$RQ_ROOT/hf" -path '*smolvla_libero*' -name model.safetensors -exec sha256sum {} +
+    for s in libero_spatial libero_object libero_goal libero_10; do echo "$s $(find "$RQ_ROOT/src" -path "*/init_files/$s/*.pruned_init" | wc -l)"; done
+    ```
+
+  - **Then** 6.2 (launcher and job script), 6.3 (analysis), 6.4 (cluster check), in order, through the ENGINEERING §11 loop.
+  - **For E1 and E2:** whether the moved start states changed any result is unknown. Which base tasks are LIBERO-10 numbers 0, 1 and 7 is still to be named from stock LIBERO's task order. No caveat has been added to their RESULTS entries.
+
+**Proposed, waiting for the user's yes** (none started; item 4 was T5, item 6 is T6):
 
 1. **Speed up the test suite.** It is at the one-minute limit. The slowest tests run a job script end to end, mostly importing torch once per fake job.
 2. **Two test gaps left by the 4.3 review** (the code is right today): no `main()` case has 596 valid episodes plus invalid ones, which must give "pipeline check"; and no test tells "touched the goal once" from stable success in `analyze_monitor.py`, because its test logs use a hold of 1.
 3. **A simulator that keeps running while the policy computes** (the user's question, 2026-12-24). It changes what success means, so it would be its own experiment.
 4. **An irrecoverable-failure rule and recovery time**, needed for the lead time D-10 asks for. Today, extra steps spent recovering are counted in the elapsed time but not labelled, and "stalled" looks at commanded motion only. It needs object positions mapped to columns of the logged state. **Approved 2026-12-26 as T5; run 2026-12-27, too few drops to judge.**
 5. **AUPRC for E1.** DESIGN lists it beside AUROC, and the RESULTS entry has none. First check whether the saved `e1_full` analysis output holds it (on the cluster; the user has to look).
-6. **E0: reproduce the published SmolVLA numbers** (DESIGN, E0). It needs its own cluster run on the four standard suites; the E1 rollouts cannot stand in for it. **Drafted 2026-12-27 as T6 (PLAN), not approved.** Found while drafting: our checkpoint is not the model behind the paper's 87.3%, and the cluster's MuJoCo version is not recorded, though 3.4.0 and later move some LIBERO-10 start states. The second could touch E1 and E2, so PLAN 6.1 reads it first.
+6. **E0: reproduce the published SmolVLA numbers** (DESIGN, E0). It needs its own cluster run on the four standard suites; the E1 rollouts cannot stand in for it. **Approved 2026-12-27 as T6.**
 
 ## Open questions for the user
 
@@ -103,6 +118,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | The rebuilt scene orders its joints as the logging one did, and `check_success()` judges a loaded state alone | T5/5.2 | supported by T5/5.3: 289 of 297 logged-true states agree on replay; the 8 others are unexplained |
 | 0.41 is the living-room table's top surface | D-12, T5/5.2 | open: T5/5.3 catches only a value that is too high |
 | Fixtures (stove, cabinet, microwave) are outside the logged state | reading a goal disagreement in T5/5.3 | open: not checked by T5/5.3 |
+| MuJoCo 3.8.1 settles the stored start states as the published runs did | E0's comparison; E1 and E2 on LIBERO-10 | contradicted by user reports for Spatial task 5 and LIBERO-10 tasks 0, 1 and 7 (LeRobot issue 4390); effect on our numbers open |
 | One extra `check_success()` at reset does not change the episode | validity gate | open (U1) |
 
 ## Decisions already made by the user (do not re-ask)
@@ -120,6 +136,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | 2026-12-26 | T5 approved, with the off-the-table rule only; the line is 10 cm below the table top (D-12). |
 | 2026-12-27 | Scenarios with a goal object off its table at the start are left out of lead time and recovery time, and named (D-12 amended; 1958 only). |
 | 2026-12-27 | T5: fix the two leftovers, audit, merge into `main` only on PASS, no push. Done. |
+| 2026-12-27 | T6 (E0) approved as drafted: our checkpoint only, 30 start states in the second arm, the verdict lines of D-13. |
 | 2026-12-24 | T4 approved: 663 scenarios, defective ids 1401 and 1292 left out of E1. |
 
 ## Step log

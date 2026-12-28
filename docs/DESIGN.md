@@ -37,7 +37,7 @@ Red Queen is an evaluation loop for a vision-language-action (VLA) policy. The e
 - Failure-monitor AUROC and lead time, reported next to a baseline that only knows the elapsed time.
 - A gaming audit: three deliberately planted cheats, and whether the harness caught each one.
 
-**Scope for v1.** SmolVLA (450M parameters) on LIBERO with LIBERO-plus perturbations, two loop rounds, simulation only, one 24 GB GPU per job.
+**Scope for v1.** SmolVLA on LIBERO with LIBERO-plus perturbations, two loop rounds, simulation only, one 24 GB GPU per job.
 
 ## Principles
 
@@ -127,7 +127,7 @@ Everything below is public and runs headless. No data collection or teleoperatio
 
 | Asset | What it is | Role |
 | --- | --- | --- |
-| SmolVLA, `HuggingFaceVLA/smolvla_libero` | A 450M-parameter VLA with a flow-matching action expert. Reported at 87.3% averaged over four LIBERO suites and 71% on LIBERO-10. | The policy. Small enough to fine-tune on 24 GB, and it fails often enough on LIBERO-10 to give the monitor positives in round 0. |
+| SmolVLA, `HuggingFaceVLA/smolvla_libero` | A small VLA with a flow-matching action expert. This checkpoint holds 605M parameters and is not the paper's main model (450M), which is the one reported at 87.3% averaged over four LIBERO suites and 71% on LIBERO-10. No official score for this checkpoint was found; one user reports 72.5% and 43% (PLAN T6). | The policy. Small enough to fine-tune on 24 GB, and it fails often enough on LIBERO-10 to give the monitor positives in round 0. |
 | LeRobot | Training and evaluation framework (`lerobot-eval`, `lerobot-train`). | Harness base. Wrapped, not forked. |
 | LIBERO | MuJoCo manipulation benchmark with four standard suites of 10 tasks. The `lerobot/libero` dataset has 1,693 episodes. | Base tasks, replay data and the forgetting check. |
 | LIBERO-plus | Drop-in LIBERO replacement with 10,030 perturbed tasks across 7 families (layout, camera, robot start state, language, light, background, sensor noise) and difficulty labels. | The scenario space for the adversary and the sealed exam. |
@@ -146,7 +146,7 @@ Five experiments, each ending in one table or plot. E0 to E2 need no training. E
 
 | ID | Question | Protocol | Reported as | Baselines |
 | --- | --- | --- | --- | --- |
-| E0 | Does the checkpoint reproduce? | SmolVLA on the four standard suites, 10 episodes per task, 3 seeds, pinned config. | Success per suite with Wilson intervals beside published numbers, plus a list of settings that moved the score. | Published SmolVLA figures |
+| E0 | Does the checkpoint reproduce? | SmolVLA on the four standard suites, replanning after every action, 10 start states per task; beside it our own protocol on 30 start states per task (D-13). | Success per suite with Wilson intervals beside published numbers, plus a list of settings that moved the score. | Published SmolVLA figures |
 | E1 | Does the policy know it is about to fail? | Round-0 rollouts on LIBERO-10 under in-loop perturbations. Probes are split by task, not by episode, so they are tested on unseen tasks. | AUROC and AUPRC per score, median lead time at a 10% false-alarm rate, and the same metrics at matched elapsed time. | Timestep only, random, action-norm heuristic |
 | E2 | Does the adversary find failures faster than chance? | Same rollout budget for the bandit and uniform sampling, same policy. | Valid failures per 100 rollouts, number of distinct failing cells, lift over uniform with a bootstrap interval. | Uniform random over cells |
 | E3 | Does the loop improve the policy, and is the gain real? | Two rounds. Each round trains a loop-selected policy and an equal-size random-selected twin. Both take the sealed exam on identical scenarios. | Success and stable success on tiers A, B, C and the original suite, per round and per arm, with a paired test between arms. | Round-0 policy, random-selection twin |

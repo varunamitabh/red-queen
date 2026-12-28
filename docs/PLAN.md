@@ -398,7 +398,7 @@ An interval that resamples whole tasks is printed beside the number. If it cross
   - Result impact: a new quantity.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **6.3b Name the GPUs (approved by the user 2026-12-28).** After 6.3, since it changes the same script.
+- [x] **6.3b Name the GPUs (approved by the user 2026-12-28).** Done 2026-12-28 (`1c4c85f`). After 6.3, since it changes the same script.
   - `analyze_e0.py` prints the GPU type per arm and suite, from the `gpu` field every row already has, and warns if the run used more than one type, naming which arm and suite ran on which. A row with no GPU recorded is flagged, never taken as a match.
   - A warning only: the verdict and its rules do not change.
   - Tests: one type; two types across jobs; two types within one job; a missing or empty value; the verdict is the same with and without the warning.

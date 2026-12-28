@@ -8,14 +8,14 @@ A dated record of every run that produced a number, newest first. Each entry say
 
 **What was analysed.** All 663 episodes are valid: 538 failures and 125 successes. One failure is left out, `libero_10` task_index 1958, where the moka pot is already falling at step 0 (D-12, amended). That leaves 537 failures and 125 successes. The held-out alarms, which keep 1958, equal those of the E1 entry.
 
-**Verdict by the rules fixed before the run (PLAN 5.5).**
+**Verdict by the rules fixed before the run (PLAN 5.5).** Intervals in this entry are 95% Wilson.
 
 - **The irrecoverable rule did not contradict itself.** No object came back above the line after the rule fired, and no such episode succeeded.
 - **Too few to judge.** 2 of 537 failures, 0.4% (0.1% to 1.3%), have an irrecoverable step, where the rule needs 30. One is a Light Conditions scenario of the microwave task, at step 335; the other an Objects Layout scenario of the two-mugs-on-plates task, at step 320. No warned share and no lead time is reported for any score.
 
 **Reading.** Under D-12's rule, a goal object more than 10 cm below its table top, E1's failures are almost never drops off the table. This says nothing for or against how early the alarms warn. The rule is a lower bound: it does not see objects that are out of reach, toppled or wedged on the table.
 
-**Recovery time (description only, no verdict).** A recovery is a lift that ends and is followed by another lift of the same object.
+**Recovery time (description only, no verdict).** A lift is at least 10 steps in a row with a goal object 3 cm or more above its height at step 0. A recovery is a lift that ends and is followed by another lift of the same object.
 
 | | Failures | Successes |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ A dated record of every run that produced a number, newest first. Each entry say
 
 In the successes, recoveries took 0.6% of all steps to success. The script does not say why an object came down, so a recovery is not proof of a dropped grasp.
 
-**Limits.** One rollout per scenario. The rule was fixed before any object position was read, but after the E1 alarm results were known.
+**Limits.** One rollout per scenario. The 10 cm line was fixed before any object position was read, but after the E1 alarm results were known. Leaving out 1958 was decided later, after its object positions had been read, and it lowers the count: 1958 meets the rule at step 0 (0.398 m, against a line at 0.80 m). With it kept, the count would be 3 of 538, 0.6% (0.2% to 1.6%), still too few to judge.
 
 ## 2026-12-27: Code change: lead time and recovery time can be computed (no run yet)
 

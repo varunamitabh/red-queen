@@ -511,7 +511,7 @@ def main() -> None:
     else:
         head = print_headline(episodes, failed, *grouping)
         print_alarm(episodes, failed, *grouping, a.alpha)
-    print("\nLead time needs an irrecoverable-failure rule, which does not exist yet: "
+    print("\nLead time is not computed here (scripts/analyze_lead.py does it): "
           "a first-alarm step is not a lead time.")
     if head:
         print_verdict(failed, grouping[0], head)

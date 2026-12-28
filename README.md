@@ -91,7 +91,7 @@ redqueen/            the library (pure numpy except lerobot_hooks.py)
   exam.py            sealed exam builder, hash, leak guard, query ledger
   adversary.py       Thompson-sampling adversary and the uniform baseline
   splits.py          the splits that may be rolled out; sealed tiers raise
-  oracle.py          stable success and the validity gate
+  oracle.py          stable success, the validity gate, the irrecoverable-failure and lift rules
   recorder.py        per-episode logs (.npz) and the episodes.jsonl index
   lerobot_hooks.py   in-process patches to LeRobot for logging and K-sample chunks
   monitor.py         failure scores, naive vs time-matched AUROC
@@ -145,6 +145,7 @@ python scripts/check_logs.py <run dir>          # are the logs complete?
 python scripts/summarize_rollouts.py <run dir>  # success by family and level
 python scripts/analyze_monitor.py <run dir>     # E1: headline AUROC and verdict, baselines, held-out alarm
 python scripts/analyze_time.py <run dir>        # E1: stalled failures, warning before step 350, elapsed time
+python scripts/analyze_lead.py <run dir> --map <map file>  # E1: lead time and recovery time
 python scripts/analyze_search.py <search dir>  # E2: adversary lift over uniform sampling
 ```
 
@@ -168,6 +169,13 @@ sbatch --gpus=1 --array=0-1 --export=ALL,RQ_ROOT=$RQ_ROOT,NSHARDS=2,N=all,TAG=e1
 # when it has finished
 python scripts/analyze_monitor.py $RQ_OUT/rollouts/e1_full
 python scripts/analyze_time.py $RQ_OUT/rollouts/e1_full
+```
+
+Lead time needs to know which columns of the logged state hold each scenario's goal objects. On a cluster node (LIBERO-plus, no GPU), build that map once, then analyse; the map script refuses a file that already exists:
+
+```bash
+python scripts/hpc/map_objects.py $RQ_OUT/rollouts/e1_full --out $RQ_OUT/maps/e1_full_objects.jsonl
+python scripts/analyze_lead.py $RQ_OUT/rollouts/e1_full --map $RQ_OUT/maps/e1_full_objects.jsonl
 ```
 
 `analyze_time.py` only describes; nothing it prints is part of the E1 verdict. The K=1 log is for elapsed time, not for the monitor. A search run has two arms that can share scenarios, so give it one arm's directory at a time.

@@ -304,3 +304,209 @@ PASTE BACK: the output of all the commands below (all the flagged lines, however
    - (b) flagged scenarios left out of the logged-true a/b count: `1 failed, 44 passed` (the second new test).
 - `pytest -q`: 518 passed in 92 s (over §3.2's minute; `tests/test_t5_map.py` alone takes 0.8 s). Ruff gate,
   py_compile and `git diff --check` clean. CLUSTER CHECK T5/5.2b: commands and criteria unchanged.
+
+## 5.4 The analysis reports lead time and recovery time (base 8e2b6fa)
+
+### Micro-plan
+
+Governing text read from the main checkout: PLAN T5 (rules, 5.4, 5.5), D-10, D-11, D-12 (amended), PROGRESS T5.
+
+Files: `redqueen/oracle.py` (`below_line`, `irrecoverable_step`, `back_above`, `lifts`, `recoveries`); new
+`scripts/analyze_lead.py`; new `tests/test_t5_lead.py`; IMPLEMENTATION, README, RESULTS, this log. No existing
+function changes. Reused from `analyze_monitor.py`: `load_run`, `valid_rows`, `held_out_results`,
+`tasks_and_families`, `ALPHA`, `count_cell`, `invalid_line`; `conformal.lead_time`.
+
+Invariants / patterns at risk: I5/P7 (join by (suite, 0-based index), task name checked), I3 (invalid and left-out
+episodes counted and named; map rows without an episode counted), I4/P10 (state goes to the oracle only; alarms come
+from `load_run`, which reads chunks, features and actions), P2 (no irrecoverable failure; no success), P5 (time
+running out never fires the rule; timestep baseline in every table), P8 (nan height would read as "not low"), P14
+(alarms held out, unchanged), P15 (30 and 10 limits; Wilson), I7 (both inputs only read; output is stdout).
+
+Edge cases (§5): no valid episode; map row missing, duplicate, extra, shuffled; state width, state rows, non-finite
+height; missing `off_at_start`; no movable goal object; fall at step 0; exactly 10 cm; two objects; alarm at the same
+step; no alarm (nan); threshold not fitted (inf); 29 and 30 failures; 9 and 10 warned; lift of 9 and 10 steps, exactly
+3 cm, still going at the end; no success; an off-at-start success that would break the validity rule.
+
+§7 impact: none on existing numbers. New quantities (lead time, recovery time).
+
+Worked example: 18 successes of 100 steps, disagreement 4 throughout; thresholds 4 and 100/520. A failure with a
+level-5 call at step 40 and its moka pot at z 0.1 from step 150 (table top 0.9, line 0.8): disagreement alarms at 40,
+lead 150 - 40 = 110; timestep (t+1)/520 > 100/520 first at t = 100, lead 50. Alarm at 150 gives lead 0: too late.
+Recovery: lifts at steps 10..19 and 30..44: one recovery, steps 20..29, length 10. Scenario 1958 is the log's 0-based
+task_index (task id 1959).
+
+### Done (5.4)
+
+Files: `redqueen/oracle.py`, `scripts/analyze_lead.py` (new), `tests/test_t5_lead.py` (new),
+`scripts/analyze_monitor.py` (its closing line only: it said the rule does not exist), `docs/IMPLEMENTATION.md`,
+`docs/RESULTS.md`, `README.md`, this log.
+
+- Failing first: against stubs (functions returning None or [], a script that does nothing) the new tests failed on
+  behaviour (`assert None == 2`, `assert [] == [(5, 14)]`, "no line starts with 'Lead time, unseen task'"). Only the
+  import test passed on the stub. Test slips fixed afterwards: one wrong expected step (table top 0.96), a scenario
+  pool too small for two fixtures, a family median (72 -> 73), and an assumed order of the left-out lines.
+- Written after the code: the invalid-episode test, the two stops for a log without a held-out alarm, and the step-0
+  fall test (strengthened after a mutant survived it).
+- `pytest -q`: 567 passed (518 before, 49 new; the new tests alone take 3 s). Import check printed the
+  worktree's redqueen. py_compile and the
+  ruff gate clean on the four changed Python files.
+- The fakes are not LIBERO's: the logs come from the real `EpisodeRecorder`, the map rows are hand-built in
+  map_objects.py's format. A scratch test also fed map_objects.py's own output (against the fake of
+  `tests/test_t5_map.py`) to analyze_lead.py, which accepted it.
+- Mutants (scratch copies, `tests/test_t5_lead.py`), 53 applied, all caught after the step-0 test was strengthened:
+  line sign (above; table top + 10 cm), `<=`, 5 / 3 / 0 cm, table 0.9 hard-coded, all objects, first object only, last
+  step; return never seen or only strictly above; lift `>`, absolute height, 2 and 5 cm, 9, 11 and >10 steps, open
+  lift dropped, gap with its ends; lead +1, -1, sign, 0 as warned; exclusion dropped; exclusion leaking into the fit;
+  join by position; flag needs all objects; limits 29, 31, 9, 11; not judged as never; shares over judged only; false
+  alarms with the left-out ones; success or return not breaking the rule; table printed although broken; left-out
+  episodes checked for validity; seen row first; z read from y; overlapping recoveries summed; time to success without
+  its step; step 0 as never; alpha 0.05; each stop removed; unused map rows not counted.
+
+Choices made where PLAN 5.4 and 5.5 did not fix the detail (for the orchestrator and the reviewer):
+1. Shares of warned / late / never / not judged are over all failures with an irrecoverable step, so they add to it.
+2. "Comes back above": per goal object, any step after it went below that is not more than 10 cm below (the line
+   itself counts as back). Checked on successes and failures alike; a success with the rule fired at any step breaks it.
+3. Left-out scenarios are not checked for the validity rule.
+4. When the rule is broken, nothing that rests on it is printed (counts, shares, leads, false alarms, family and task
+   breakdown); recovery is still printed. Under 30 failures, the count and the breakdown are printed, no shares.
+5. The median and the range of the lead both need 10 warned.
+6. Recovery length = steps strictly between the two lifts. Share of time to success = pooled over successes (recovery
+   steps / steps 0 to stable_step), a step inside two objects' recoveries counted once; no interval on it (steps are
+   not independent trials). Recoveries per episode as mean and range.
+7. Height at step 0 = the first logged state (the state at reset is not saved).
+8. Map rows with no valid episode in the log: counted, named, not analysed; no stop (I3, as invalid rows).
+9. Also stops on: another task name in the map than in the log, a log not all libero_10, a non-finite table_top, an
+   off_at_start that is not true or false. A goal with no movable object is counted and can never meet the rule.
+10. The alarms are fixed at analyze_monitor.py's alpha 0.1; no flag.
+
+Not checked here: anything about `e1_full` itself (the real map, its heights, how long the run takes).
+
+### CLUSTER CHECK T5/5.5
+
+```
+CLUSTER CHECK T5/5.5
+PURPOSE: lead time and recovery time of e1_full, from its real log and map, judged by the rules of PLAN 5.5. Tier L
+  ran the script only on hand-made logs.
+  CPU only: no simulator, no GPU, no MUJOCO_GL. analyze_lead.py imports no libero, lerobot, mujoco, robosuite or
+  torch (a test checks this); env.sh is sourced for RQ_OUT and the Python environment.
+BEFORE: the cluster clone must be at the T5/5.4 commit of rq-t5-lead-time (not committed or pushed when this was
+  written). Run in bash from the repo root, with RQ_ROOT exported, on a CPU node (add your account and partition:
+  srun --account=<acct> --partition=<cpu partition> --cpus-per-task=4 --mem=16G --time=01:00:00 --pty bash).
+COMMAND (one block; everything goes to one report file):
+    export RQ_OFFLINE=1; source scripts/hpc/env.sh
+    {
+      echo "== commit"; git log --oneline -1; git status --short
+      echo "== map"; wc -l "$RQ_OUT/maps/e1_full_objects.jsonl"
+      echo "== analyze_lead"
+      python scripts/analyze_lead.py "$RQ_OUT/rollouts/e1_full" --map "$RQ_OUT/maps/e1_full_objects.jsonl"
+      echo "analyze_lead exit=$?"
+      echo "== analyze_monitor, pooled alarms"
+      python scripts/analyze_monitor.py "$RQ_OUT/rollouts/e1_full" | sed -n '/^Pooled$/,/^By base task$/p'
+      echo "analyze_monitor exit=${PIPESTATUS[0]}"
+    } > "$RQ_OUT/lead_e1_full.txt" 2>&1
+    cat "$RQ_OUT/lead_e1_full.txt"
+RUN LENGTH: reads 663 .npz files (several times) and no more; no episodes are run. Wall time not measured.
+PASS IF (the script and its inputs are right; which of 5.5's three cases applies is the result, not a pass mark):
+  - the commit line (first line under "== commit") shows the head of origin/rq-t5-lead-time, message
+    "T5/5.4: ...", and git status --short, printed under it, has no line under scripts/ or redqueen/
+  - "analyze_lead exit=0" and "analyze_monitor exit=0"; wc -l of the map is 663
+  - "663 valid episodes: 538 failed, 125 succeeded" and "invalid episodes, excluded: 0"
+  - "map rows with no valid episode in this log, not analysed: 0"
+  - "left out, a goal object off at the start (D-12): 1 of 663 valid episodes (1 failed, 0 succeeded)", followed by
+    "left out: libero_10 task_index 1958 (failed) ...: moka_pot_1"
+  - "analysed below: 662 episodes: 537 failed, 125 succeeded"
+  - "goal names no movable object (they can never meet the rule or be lifted): 0"
+  - a line "Validity of the rule (PLAN 5.5), ...: N", and then exactly one of:
+      a) N > 0: N episodes' lines and "NO LEAD TIME IS REPORTED: the rule is wrong (PLAN 5.5)...". The check answered:
+         bring those episodes to the user.
+      b) N = 0 and "TOO FEW TO JUDGE (PLAN 5.5): fewer than 30 failures have an irrecoverable step (k)..."
+      c) N = 0 and the tables "Lead time, unseen task" then "Lead time, seen task"
+  - in b) and c): "Failures with an irrecoverable step: k/537" and "never shown irrecoverable, no lead time:
+    (537-k)/537"; the family lines add to k of 537, and so do the base task lines
+  - in c), for every score and both rows: warned before + warned too late + never warned + not judged = k; "not judged
+    (no threshold): 0/k"; "successes not judged: 0"
+  - in c), the false alarms are E1's (the only left-out episode is a failure). Unseen task, as in RESULTS 2026-12-26:
+    disagreement 12/125, inconsistency 14/125, feature_drift 14/125, timestep 13/125. In both rows they equal the
+    "false alarms" counts in the analyze_monitor part of the report
+  - in c), against E1's catches in the unseen-task row (disagreement 163, inconsistency 115, feature_drift 45,
+    timestep 538 of 538): for each score, warned before + warned too late is at most that number, and never warned
+    at most 538 minus it (so 0 for timestep)
+  - in c), unseen task, timestep, if it has a median: the largest lead is at most 133 (its first alarm is at step 386
+    or later, RESULTS 2026-12-26, and the last step is 519)
+  - "Recovery time, description only" with "successes, n=125" and "failures, n=537"
+FAIL IF:
+  - a traceback, either exit not 0, or a stop: "not in the map", "appears twice", "off_at_start", "columns and the
+    map's row", "states for", "non-finite", "another task name", "LIBERO-10 only", "no .npz file"
+  - any PASS IF line is missing or differs; in particular another commit or a changed file under scripts/ or
+    redqueen/ means other code ran, false alarms or counts that differ from E1's mean the alarms are not E1's,
+    and a warned or caught count above E1's means the join or the alarm is wrong
+PASTE BACK: the whole of $RQ_OUT/lead_e1_full.txt.
+```
+The block was run as written (with a fake RQ_ROOT, the worktree on PYTHONPATH and the laptop's python) on a
+hand-made log and map: it ran to "analyze_lead exit=0" and "analyze_monitor exit=0".
+
+### 5.4 review findings closed (same base, uncommitted)
+
+No computed or printed value changed. `scripts/analyze_lead.py`: `split()` renamed `outcome_counts()`, nothing else.
+`redqueen/oracle.py`: the docstring now names the functions that read logged heights (StableSuccess is not one).
+`tests/test_t5_lead.py`: 49 -> 55 tests. Above: `below_table` -> `below_line`, and the 3 s is the new tests alone.
+
+- Reviewer's mutants: unseen-task alarms under "seen task" (new log where the rows differ whatever the folds: 15 of 30
+  warned against 30 of 30); `broken()` on the first goal object only (a plate returns, on its own table top); lifts from
+  the lowest height; int() of the median lead and of the median recovery length. All killed.
+- The fifth, "goal names no movable object" counted over all records, is equivalent and no test can kill it: a
+  record's `off` list is drawn from its own objects, so a record with none is always among the analysed. The nearby
+  wrong counts (over map rows, over failures only) are now killed.
+- Other gaps closed: the header and unused-row count with left-out scenarios; several broken episodes, several lines
+  per episode and the episode count; every family and base-task group, with even-count step medians; the count in
+  TOO FEW; recovery share pooled over successes of unequal length, the low end of the per-episode count range, "no
+  failure to describe"; the first return of two; lifts from the median or running-minimum height; a nan table_top on
+  the second object.
+- Mutants (scratch copy, the worktree never edited for them), 62 on the final tree: 59 killed, 3 equivalent: the
+  "all records" count above; successes among the lead failures (the table is printed only if no success fired); time
+  to success taken as the episode length (the reviewer's: the same whenever an episode ends at its stable success).
+- Output of `analyze_lead.py` before and after on five hand-made logs (the worked example; `hand_plan`; with the
+  off-at-start pair; 29 irrecoverable failures; broken rule): byte-identical.
+- CLUSTER CHECK T5/5.5: unchanged.
+
+### 5.4 second review findings closed (same base, uncommitted)
+
+No computed or printed value changed. Blocker: a false-alarm mask (or any other per-episode array) indexed by a
+position among the kept episodes passed every test, because both left-out scenarios sorted last by index.
+
+- Blocker: the exclusion test now runs with the left-out pair sorting first, in the middle and last (the test
+  asserts where they sort), and the pair also has lifts, so a leak into recovery shows. New
+  `mixed_plan` log: the left-out two first, then thresholds (none, 4, 25), alarm steps, fall steps, tasks and
+  families that differ along the index order, hand-counted. It covers the warned / late / never / not judged counts,
+  false alarms, successes not judged and both breakdowns.
+- Hold 1 -> 3 in the fixtures; new test with a goal touched for 2 steps (a failure, also after the rule fired).
+- New tests or cases: the rule firing at step 0 in a success; the two counts after a fall at step 0; an alarm at
+  step 0 with a later fall (my addition, the same truthiness class); lifts from step 0 against step 1; a state
+  wider than the map row says.
+- `failed` is derived once, in `join`; `main` builds its array from the records. Lines wrapped to 110 in
+  `analyze_lead.py`, `oracle.py` and the test file. IMPLEMENTATION says why the recovery share has no interval.
+- CLUSTER CHECK T5/5.5 (above, edited in place): PASS IF and FAIL IF now check the commit line and that nothing
+  under scripts/ or redqueen/ is changed. RUN LENGTH stays "not measured": no timing of this script or of the E1
+  analysis on the cluster is recorded.
+- `tests/test_t5_lead.py`: 55 -> 63 tests. `pytest -q`: 581 passed in 101 s. Import check printed the worktree's
+  redqueen. py_compile, ruff gate and `git diff --check` clean.
+- Mutants (scratch copies; unmutated 63 passed): 36 applied, 36 killed.
+  - Named (7): false-alarm mask by position among kept; `failed = first_success_step is None`;
+    `stable_step = first_success_step`; truthiness of a fired step 0 in `broken()` and in `n_hit`; lifts from
+    step 1; state width checked with `<`.
+  - Own (29): thr and first (together and each alone) by position among the kept, the hit and the kept failures;
+    successes-not-judged and false alarms by position; arrays cut or shifted to the number kept; group by position;
+    `kept` sliced by count; left-out names by position; .npz and map row by position; `i` in file order or counting
+    kept only; outcomes reordered before the fit; recovery over all records or by position; step taken from a
+    neighbour; step 0 truthiness in the other places; two more forms of hold ignored.
+  - The first run had one survivor (successes not judged by position among kept: in `mixed_plan` the shift kept the
+    count at 9). B's successes were moved to sort before A's, and the rerun killed all 36. With `failed` alone taken
+    from `first_success_step` the kill is a TypeError in the recovery share, not an assertion.
+- A sample of 13 mutants of earlier rounds (exclusion dropped, flag needs all, lead sign, 0 as warned, limits, rows
+  swapped, first goal object only, table printed when broken, time to success, `<=`, 9-step lift, unused rows): all
+  killed.
+- Output of `analyze_lead.py` before and after, byte-identical: the seven example logs (worked example, `hand_plan`,
+  off-at-start pair, too few, broken rule, not judged, rows differ; written with the old fixtures) and four new ones
+  (`mixed_plan`, pair first, pair in the middle, rule fired at step 0).
+- CLUSTER CHECK block run as written on a fake RQ_ROOT (54 episodes, laptop python): both exits 0. Its commit-line
+  criteria cannot hold here, the work being uncommitted.

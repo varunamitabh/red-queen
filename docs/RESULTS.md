@@ -2,6 +2,12 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-27: Code change: lead time and recovery time can be computed (no run yet)
+
+`scripts/analyze_lead.py` (T5/5.4) applies D-12 to a finished log and its object map: a failure is irrecoverable from the first step at which a goal object is more than 10 cm below its table top, and lead time is that step minus the first-alarm step of E1's held-out alarm, with 0 or less counting as no warning. Scenarios with a goal object off its table at the start are left out and named. It also describes recovery time (a lift that ends and is followed by another lift of the same object).
+
+These are new quantities. No earlier number changes meaning, and the E1 verdict (D-11) is untouched. `analyze_monitor.py`'s closing line now points to the new script instead of saying the rule does not exist. **No lead time or recovery time has been measured:** the script has only run on hand-made logs. The run on `e1_full` is CLUSTER CHECK T5/5.5, judged by the rules of PLAN 5.5.
+
 ## 2026-12-26: E1: one of three monitor scores predicts failure, weakly
 
 Dated by the day the output was judged.

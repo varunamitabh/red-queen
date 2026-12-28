@@ -379,7 +379,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 An interval that resamples whole tasks is printed beside the number. If it crosses one of the lines, the entry says the verdict is not settled by this run. Any suite more than 20 points under the user report is named for a closer look, whatever the verdict. The yardstick in rule 3 is one user's run of 100 trials per suite, so it is weak.
 
-- [ ] **6.1 Read the installed versions (user, no GPU).** Partly done 2026-12-27: versions read (MuJoCo 3.8.1, robosuite 1.4.1, LeRobot 0.7.1), step limits read in LeRobot's source at `e581c1d`. Open: the MuJoCo choice, the checkpoint's hash, the files on disk (PROGRESS, "T6"). The orchestrator supplies read-only commands. They settle: the MuJoCo, robosuite and LeRobot versions; the checkpoint's hash against the public one (`71d9563c...`) and its config; that the original task files and start states are on disk; that `lerobot-eval` takes the suite's step limit (280, 280, 300, 520). **A MuJoCo of 3.4.0 or later, or another checkpoint, comes back to the user before 6.2.**
+- [x] **6.1 Read the installed versions (user, no GPU).** Done 2026-12-27: MuJoCo 3.8.1, robosuite 1.4.1, LeRobot 0.7.1; step limits 280, 280, 300, 520, read in LeRobot's source at `e581c1d`; the checkpoint's hash equals the public one (`71d9563c...`, snapshot `6721902`); 10 original start-state files on disk per suite. The original task files (BDDL) and the checkpoint's config on disk were not listed; 6.2 stops on a missing file. **MuJoCo stays at 3.8.1 (user, 2026-12-27).**
 
 - [ ] **6.2 Run the original tasks through the existing launcher.**
   - `run_eval.py --original-tasks` registers a suite's 10 original tasks, in stock LIBERO's order, in place of its variants, for that process only. New `scripts/hpc/e0.sbatch` runs one arm and one suite per array task and refuses an existing directory (I7).
@@ -391,6 +391,7 @@ An interval that resamples whole tasks is printed beside the number. If it cross
 
 - [ ] **6.3 The analysis.** New `scripts/analyze_e0.py`.
   - Per arm and suite: first-frame and stable success with Wilson intervals, beside the table above; the equal-weight mean with its task-resampled interval; the verdict; per-task rates.
+  - The four tasks whose start states settle differently from MuJoCo 3.4.0 on (Spatial 5, LIBERO-10 0, 1 and 7) are also listed separately. They stay in the judged mean.
   - Arm P against arm R on the 400 shared starts: difference and exact McNemar.
   - Invalid episodes are counted with reasons. Published numbers drop none, so if there are any the mean is also given with them included, and the verdict uses that one.
   - Tests: each verdict line at, just above and just below it; a missing episode and a repeated start state stop the verdict; first-frame and stable success kept apart; equal weights with unequal suites; pairs matched by (suite, task, start state), never by position.
@@ -438,3 +439,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-27 v0.18: T5 done and merged.
 - 2026-12-27 v0.19: T6 (E0) proposed.
 - 2026-12-27 v0.20: T6 approved; 6.1 partly done.
+- 2026-12-27 v0.21: 6.1 done, MuJoCo stays at 3.8.1; 6.3 lists the four affected tasks separately.

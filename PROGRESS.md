@@ -10,7 +10,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-27)
 
-- **Resume here:** T0 to T5 are merged into `main`. T5 (lead time) ended 2026-12-27 as **too few to judge**: only 2 of 537 E1 failures have a goal object fall off the table (RESULTS). **T6 (E0) is approved (user, 2026-12-27) and is the next work.** Nothing of it is built and no task is running. Start with "T6" under Next steps: one question for the user comes before step 6.2.
+- **Resume here:** T0 to T5 are merged into `main`. T5 (lead time) ended 2026-12-27 as **too few to judge**: only 2 of 537 E1 failures have a goal object fall off the table (RESULTS). **T6 (E0) is in progress**: 6.1 is done and 6.2 is next or being built. See "T6" under Next steps.
 - **E1 in one line (T4, 2026-12-26):** at step 150, inconsistency predicts failure (AUROC 0.622, 0.559 to 0.698, p 0.00095); disagreement and feature drift are inconclusive. As an alarm it is weak (21% of failures caught at 11% false alarms). Action norm also separates outcomes, in the direction not assumed; that is a hypothesis for new data, and it was not tested against inconsistency.
 - **The E1 verdict rule (D-11, PLAN 4.3 and 4.4) is frozen.** Held-out alarm rates on the T1 and T3 logs were seen on 2026-12-24, after the rule was committed (RESULTS 2026-12-24). Do not change it because of any number.
 - **LeRobot facts from the user's source reads (2026-12-24):** `control_freq` is at `LiberoEnv._env.env.control_freq`, default 20; `_env` is created lazily, and the hooks read it after the reset that creates it (reviewer, 4.6); the controller is `OSC_POSE` with relative control.
@@ -60,18 +60,10 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
     3. Done 2026-12-27 as step 5.6 (`dd7d150`). It was: small leftovers on the branch: the BUILD_LOG's cluster checks still say `MUJOCO_GL=osmesa`, which fails on this cluster (the rerun command tried `egl`, then `disabled`; which one it used was not reported); no test has a touched-only failure in the alarm fit.
   - **Opened by T5, for the user** (not planned, not approved): whether lead time needs another irrecoverable rule (out of reach, toppled), which would have to be fixed before looking at how it scores the alarms; and whether the validity gate should reject scenes where a goal object starts off its table. It passed 1958, which E1 counts as 1 of 538 failures.
 
-**Approved, not started:** T6 — E0, does our setup reproduce the published SmolVLA numbers (PLAN T6, D-13), user, 2026-12-27. Worktree and branch not created yet: `.worktrees/t6-e0`, `rq-t6-e0`, from the current `main`.
+**In progress:** T6 — E0, does our setup reproduce the published SmolVLA numbers (PLAN T6, D-13), user, 2026-12-27. Worktree `.worktrees/t6-e0`, branch `rq-t6-e0`, from `main`. Step 6.1 done; 6.2 is being built.
   - **6.1, first part, read by the user 2026-12-27:** mujoco 3.8.1, robosuite 1.4.1, lerobot 0.7.1, gymnasium 1.4.0, transformers 5.22.2, torch 2.15.0. LeRobot's source at `e581c1d` also says 0.7.1, and gives the step limits the plan expects: 280, 280, 300, 520 (read by the orchestrator in the public repository).
-  - **Ask the user first (PLAN 6.1): what to do about MuJoCo 3.8.1.** It is in the range where some stored start states settle differently (LeRobot issue 4390, user reports): Spatial task 5 in all 50 start states, and LIBERO-10 tasks 0, 1 and 7 in all 50 (moved by 1 cm or more). One SmolVLA fine-tune fell from 80% to 28% on Spatial task 5; no effect on success was reported for the LIBERO-10 tasks.
-    - *Recommended:* keep 3.8.1. E1 and E2 presumably ran on it (not checked), and E0 is meant to test that setup. Report the four tasks separately. If Spatial task 5 lost everything, the judged mean would drop by at most 2.5 points.
-    - *Or:* a version below 3.4 in a separate environment. It is closer to the published runs, but needs an install (user's yes) and no longer tests the setup of E1 and E2. Do not change the existing environment: E1 and E2 could then not be repeated.
-  - **6.1, still to read (user, cluster login node, read-only):** the checkpoint's hash, which should be `71d9563c8295284acba8fc2d5c19de000d6fe9ba58a406832af7ef3d221ed52f`, and whether the original task files are on disk (10 start-state files per suite expected). The commands are not tested:
-
-    ```
-    find "$RQ_ROOT/hf" -path '*smolvla_libero*' -name model.safetensors -exec sha256sum {} +
-    for s in libero_spatial libero_object libero_goal libero_10; do echo "$s $(find "$RQ_ROOT/src" -path "*/init_files/$s/*.pruned_init" | wc -l)"; done
-    ```
-
+  - **MuJoCo stays at 3.8.1 (user, 2026-12-27).** Some stored start states settle differently from 3.4.0 on (LeRobot issue 4390, user reports): Spatial task 5 and LIBERO-10 tasks 0, 1 and 7. One SmolVLA fine-tune fell from 80% to 28% on Spatial task 5. 6.3 lists the four separately; they stay in the judged mean. E1 and E2 presumably ran on 3.8.1 too (not checked).
+  - **6.1, second part, read by the user 2026-12-27:** the checkpoint's hash is `71d9563c8295284acba8fc2d5c19de000d6fe9ba58a406832af7ef3d221ed52f`, equal to the public one (snapshot `6721902bc4d61e50a3bfdb11dfb4cb626f05d102`); 10 original start-state files on disk for each of the four suites. The original task files (BDDL) were not listed.
   - **Then** 6.2 (launcher and job script), 6.3 (analysis), 6.4 (cluster check), in order, through the ENGINEERING §11 loop.
   - **For E1 and E2:** whether the moved start states changed any result is unknown. Which base tasks are LIBERO-10 numbers 0, 1 and 7 is still to be named from stock LIBERO's task order. No caveat has been added to their RESULTS entries.
 

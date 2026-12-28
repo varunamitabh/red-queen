@@ -109,18 +109,33 @@ PURPOSE: map_objects.py runs against the real LIBERO-plus without a GPU: a no-re
     high).
   Not checked by it: that fixtures are outside the state (nothing the script maps depends on it).
   Open question it also answers: which MUJOCO_GL works on a node with no GPU (osmesa is tried first; UNVERIFIED).
+NOTE (5.6): this check is done (5.3 passed as job 57228895). As first written, its commands set MUJOCO_GL=osmesa,
+  which fails on import on this cluster (job 57207694: PyOpenGL finds no OSMesa library). The command in PART 1 now
+  chooses the setting by an import probe, egl then disabled, and has not run on the cluster in this form. Job
+  57228895 worked with one of those two; which one was not reported.
 BEFORE: the cluster clone must be at the T5/5.2 commit of rq-t5-lead-time (not pushed yet). Run from the repo root,
   with RQ_ROOT already exported. Add your account and CPU partition.
-PART 1 (e1_prove, 16 scenarios), one line each:
+PART 1 (e1_prove, 16 scenarios): start a CPU shell, then paste the block (its lines start at the left margin).
   srun --account=<acct> --partition=<cpu partition> --cpus-per-task=4 --mem=16G --time=02:00:00 --pty bash
-  export RQ_OFFLINE=1; source scripts/hpc/env.sh
-  MUJOCO_GL=osmesa python scripts/hpc/map_objects.py "$RQ_OUT/rollouts/e1_prove" --out "$RQ_OUT/maps/e1_prove_objects.jsonl" 2>&1 | tee map_e1_prove.log; echo "exit=${PIPESTATUS[0]}"
-  wc -l "$RQ_OUT/maps/e1_prove_objects.jsonl"
-  Only if it fails while importing or building for an OpenGL/OSMesa/EGL reason, try in turn and report which worked:
-  MUJOCO_GL=disabled (same command), then MUJOCO_GL=egl (same command).
-PART 2 (e1_full, 663 scenarios), only after part 1 passes; use the MUJOCO_GL that worked. Set --time to at least twice
-  663 x part 1's "s per scenario":
-  sbatch --account=<acct> --partition=<cpu partition> --cpus-per-task=4 --mem=16G --time=12:00:00 --job-name=rq-map --output=map-e1_full-%j.out --wrap='bash -c "export RQ_OFFLINE=1; source scripts/hpc/env.sh && MUJOCO_GL=osmesa python scripts/hpc/map_objects.py \$RQ_OUT/rollouts/e1_full --out \$RQ_OUT/maps/e1_full_objects.jsonl"'
+export RQ_OFFLINE=1; source scripts/hpc/env.sh
+bash <<'EOF'
+set -o pipefail
+{
+GL=
+for g in egl disabled; do
+  if MUJOCO_GL=$g python -c "from libero.libero.envs.env_wrapper import ControlEnv"; then GL=$g; break; fi
+  echo "MUJOCO_GL=$g: the simulator import failed (error above)"
+done
+if [ -z "$GL" ]; then echo "neither egl nor disabled can import the simulator: map script not run"; exit 1; fi
+echo "MUJOCO_GL used: $GL"
+MUJOCO_GL=$GL python scripts/hpc/map_objects.py "$RQ_OUT/rollouts/e1_prove" --out "$RQ_OUT/maps/e1_prove_objects.jsonl"
+} 2>&1 | tee map_e1_prove.log
+status=$?
+echo "exit=$status"
+wc -l "$RQ_OUT/maps/e1_prove_objects.jsonl"
+exit "$status"
+EOF
+PART 2 (e1_full, 663 scenarios): the command is the one in CLUSTER CHECK T5/5.2b below. After its job:
   sacct -j <jobid> --format=JobID,State,ExitCode,Elapsed,MaxRSS
   wc -l "$RQ_OUT/maps/e1_full_objects.jsonl"
 RUN LENGTH: 16 then 663 environment builds, no policy, no GPU. Time per scenario is unknown; part 1 measures it.
@@ -138,8 +153,10 @@ PASS IF (both parts):
 FAIL IF:
   - any of: "position mismatch", "columns and this model's has", "has no free joint", "starts more than 5 cm below",
     "is no object or fixture", "in this install", "exists:", "appears twice", "FAIL: the goal agrees"
-  - a traceback (an ImportError, AttributeError or KeyError means one of the unverified names is wrong; a camera or
-    render error means the no-render build does not work)
+  - "neither egl nor disabled can import the simulator"
+  - a traceback after the "MUJOCO_GL used:" line (an ImportError, AttributeError or KeyError means one of the
+    unverified names is wrong; a camera or render error means the no-render build does not work). A traceback
+    before that line is from a setting the probe rejected
   - an "in this install" stop may only mean that LeRobot logs another string than the task's name: paste both names
   - a "[i/n]" line with no "objects:" line after many minutes (ControlEnv.reset may retry for ever; from memory)
   - a map file present after a failed run
@@ -215,15 +232,31 @@ PURPOSE: map_objects.py with the off-at-start flag maps all 663 scenarios of e1_
   replayed position within 0.1 mm and the goal agreeing with raw_success on at least 99% of checked states.
 BEFORE: the cluster clone must be at the T5/5.2b commit of rq-t5-lead-time (not committed or pushed when this was
   written). Run from the repo root, with RQ_ROOT already exported. Add your account and CPU partition.
-  MUJOCO_GL: the value job 57198964 used (osmesa below).
-COMMAND (one line):
-  sbatch --account=<acct> --partition=<cpu partition> --cpus-per-task=4 --mem=16G --time=02:00:00 --job-name=rq-map --output=map-e1_full-%j.out --wrap='bash -c "export RQ_OFFLINE=1; source scripts/hpc/env.sh && MUJOCO_GL=osmesa python scripts/hpc/map_objects.py \$RQ_OUT/rollouts/e1_full --out \$RQ_OUT/maps/e1_full_objects.jsonl"'
+NOTE (5.6): this check passed as job 57228895, so its map exists and map_objects.py refuses to write it again;
+  a new run needs another --out. As first written, the command set MUJOCO_GL=osmesa, which fails on import on
+  this cluster (job 57207694, stopped after 20 s). The command below chooses the setting by an import probe, egl
+  then disabled, and has not run on the cluster in this form. Job 57228895 worked with one of those two; which one
+  was not reported.
+COMMAND (paste the whole block; its lines start at the left margin):
+sbatch --account=<acct> --partition=<cpu partition> --cpus-per-task=4 --mem=16G --time=02:00:00 --job-name=rq-map --output=map-e1_full-%j.out <<'EOF'
+#!/bin/bash
+export RQ_OFFLINE=1; source scripts/hpc/env.sh || exit 1
+GL=
+for g in egl disabled; do
+  if MUJOCO_GL=$g python -c "from libero.libero.envs.env_wrapper import ControlEnv"; then GL=$g; break; fi
+  echo "MUJOCO_GL=$g: the simulator import failed (error above)"
+done
+if [ -z "$GL" ]; then echo "neither egl nor disabled can import the simulator: map script not run"; exit 1; fi
+echo "MUJOCO_GL used: $GL"
+MUJOCO_GL=$GL python scripts/hpc/map_objects.py "$RQ_OUT/rollouts/e1_full" --out "$RQ_OUT/maps/e1_full_objects.jsonl"
+EOF
   $RQ_OUT/maps/e1_full_objects.jsonl should not exist (the failed run wrote no map). A .partial beside it is harmless.
   The trial on e1_prove need not be repeated; its map has no off_at_start.
 RUN LENGTH: 663 environment builds, no policy, no GPU. About 12 to 25 minutes (410 scenarios took 7 min; the trial
   measured 2.3 s each).
 PASS IF:
   - sacct: COMPLETED 0:0; "invalid episodes, excluded: 0"
+  - one line "MUJOCO_GL used: egl" or "MUJOCO_GL used: disabled"
   - last line "mapped 663 of 663 scenarios; ...", and wc -l of the map gives 663
   - "replayed N positions, all within 0.1 mm of the mapped columns", N > 0
   - "goal agrees with raw_success on k/n checked states (of those logged true: a/b)" with k/n >= 0.99, b > 0, a > 0
@@ -242,7 +275,9 @@ FAIL IF:
   - "starts more than 5 cm below": the clone still has the old script
   - any of: "position mismatch", "columns and this model's has", "has no free joint", "non-finite height",
     "is no object or fixture", "in this install", "cannot get a base", "exists:", "appears twice",
-    "FAIL: the goal agrees", or a traceback; or a map file present after a failed run
+    "FAIL: the goal agrees", "neither egl nor disabled can import the simulator", or a traceback after the
+    "MUJOCO_GL used:" line (one before it is from a setting the probe rejected); or a map file present after a
+    failed run
   - more than half of the scenarios of one table top are flagged: that points at the table height or the body origin,
     not at broken scenes. Bring it back before using the flags.
   - any PASS IF line is missing or differs
@@ -250,6 +285,7 @@ PASTE BACK: the output of all the commands below (all the flagged lines, however
   shell with RQ_ROOT exported; env.sh sets RQ_OUT. F is the job's output file. On a failed job use tail -n 30.
     export RQ_OFFLINE=1; source scripts/hpc/env.sh
     F=map-e1_full-<jobid>.out
+    grep '^MUJOCO_GL' $F
     sacct -j <jobid> --format=JobID,State,ExitCode,Elapsed,MaxRSS
     wc -l "$RQ_OUT/maps/e1_full_objects.jsonl"
     tail -n 10 $F
@@ -510,3 +546,67 @@ position among the kept episodes passed every test, because both left-out scenar
   (`mixed_plan`, pair first, pair in the middle, rule fired at step 0).
 - CLUSTER CHECK block run as written on a fake RQ_ROOT (54 episodes, laptop python): both exits 0. Its commit-line
   criteria cannot hold here, the work being uncommitted.
+
+## 5.6 Two leftovers before the merge (base 586549e)
+
+### Micro-plan
+
+Governing text from the main checkout: PLAN T5 5.6, D-10, D-12; PROGRESS (jobs 57207694 and 57228895).
+
+Files: this log (the commands of CLUSTER CHECK T5/5.3 and T5/5.2b); `tests/test_t5_lead.py` (one test, and
+`fit_plan` takes another tenth episode). No code under `redqueen/` or `scripts/` changes. `grep -rniI 'osmesa'`
+over the worktree: the only map_objects.py commands that set it are in this log. The other hits are
+`smoke.sbatch` and the `env.sh` comment (the smoke test's render fallback, not map_objects.py), DESIGN's risk
+table (not editable by a builder) and PLAN. README and IMPLEMENTATION give the command without a setting.
+
+Invariants / patterns at risk: P8 (a fallback that hides a failed map run: the setting is chosen by an import
+probe, and the map script is run once), P9 (stale command in a doc), P13 (which setting worked in job 57228895
+is not known: no text may say), I1/I2 untouched. For the test: P14/I4 (who the threshold is fitted on).
+
+§5 edge cases: neither setting imports (non-zero, map script not run); env.sh fails; the map script fails after
+a good probe (non-zero, no retry); a MUJOCO_GL already set in the shell; a touched-only episode (predicate
+true for 2 steps, hold 3).
+
+§7 impact: none.
+
+Worked example for the test: A's 9 successes and B's 9 all peak at 4 (disagreement) and 100/520 (timestep).
+A's tenth episode peaks at 36 at step 5, touches the goal at steps 50 and 51 and is never stable: a failure.
+Unseen task: A is fitted on B's 9, B on A's 9, so both thresholds are 4 from 9 successes. B's 30 failures
+alarm at step 20 (25 > 4) and fall at step 150: lead 130; timestep alarms at step 100: lead 50. Were the tenth
+a success, B's threshold would be 36 from 10 and its failures never warned.
+
+### Done (5.6)
+
+Files: this log, `tests/test_t5_lead.py` (one new test; `fit_plan` takes another tenth episode, its two old
+calls unchanged). No file under `redqueen/`, `scripts/` or `docs/` changed. No RESULTS entry.
+
+Cluster commands. CLUSTER CHECK T5/5.3 part 1 and T5/5.2b now choose MUJOCO_GL by importing
+`libero.libero.envs.env_wrapper.ControlEnv` (the import `map_objects.py` makes) under egl, then disabled. The map
+script runs once, under the first that imports, and is never retried; neither importing exits 1 without running
+it. The 5.2b job is a here-document given to `sbatch` in place of `--wrap`; part 1 runs in a child `bash`, so its
+`exit` does not end the `srun` shell. Part 2 of 5.3 now points to 5.2b. Both checks have a NOTE with what was
+run before. NOT RUN ON THE CLUSTER. UNVERIFIED: that the import fails whenever a setting cannot work; if egl
+imports and the run then fails on GL, the block exits non-zero and does not try disabled.
+
+Shell test (scratch, stub `python` and `sbatch`, the real `env.sh` with a fake RQ_ROOT, the blocks cut out of
+this log): `bash -n` clean on both and on the job script. Both blocks gave: egl works -> exit 0, run under egl;
+only disabled -> exit 0, run under disabled; neither -> exit 1, map script not run; map script fails -> exit 1,
+run once; MUJOCO_GL=osmesa already set -> probe still tries egl then disabled; RQ_ROOT unset -> exit 1, nothing
+run. `srun` and the real imports were not exercised.
+
+The test `test_a_touched_only_failure_is_not_among_the_successes_the_threshold_is_fitted_on` was WRITTEN AFTER
+THE CODE; it passed on first run. Mutants in scratch copies (redqueen imported from the copy; unmutated
+64 passed):
+- the alarm fit's outcomes taken from "touched" (`main`: `failed` = `first_success_step is None`):
+  1 failed, 63 passed, the new test only, on `assert set(n_cal) == {9} and set(thr) == {4.0}` (`{9, 10}`).
+  With that line removed it still fails, on `warned before it: 0/30` against `30/30`. So before this step the
+  mutant passed the file.
+- the record's outcome taken from "touched" (`join`): 2 failed, 62 passed, but by a TypeError in the recovery
+  share (`stable_step` is None), not an assertion (as noted under 5.4).
+
+Verify: import check printed the worktree's `redqueen`; `pytest -q`: 582 passed in 45 s (581 before);
+py_compile, the ruff gate and `git diff --check` clean.
+
+Noticed, not changed (not map_objects commands with osmesa): README's map command sets no MUJOCO_GL, so
+`env.sh`'s egl applies, and on a node where egl does not import it would fail; `smoke.sbatch` still falls back
+to osmesa, which fails to import on this cluster (also on `main`).

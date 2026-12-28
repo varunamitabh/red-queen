@@ -472,11 +472,11 @@ def test_one_flagged_object_leaves_the_whole_scenario_out(tmp_path):
     assert cell("Failures with an irrecoverable step:", 30, 33) in out
 
 
-def fit_plan(off):
+def fit_plan(off=False, tenth=None):
     """A's 9 successes set B's unseen-task threshold at 4; one more, peaking at 36, moves it to 36. `off` says
-    whether that tenth success is off at the start.
+    whether that tenth success is off at the start; `tenth` is another episode to put in its place.
     """
-    peaking = ep(A, LAYOUT, n=100, success=True, calls=((5, 6),), off=off)
+    peaking = tenth or ep(A, LAYOUT, n=100, success=True, calls=((5, 6),), off=off)
     fails = [ep(B, family, calls=alarm(20), pot=fall(200, 150))
              for family, count in ((ROBOT, 15), (LANGUAGE, 10), (LAYOUT, 5)) for _ in range(count)]
     return successes() + [peaking] + fails + successes(B, LAYOUT)
@@ -543,6 +543,26 @@ def test_the_monitor_never_sees_the_state(tmp_path, alarms):
     assert cell("Failures with an irrecoverable step:", 0, 34) in out
     assert len(alarms.seen) == 2
     assert_same_alarms(*alarms.seen)
+
+
+def test_a_touched_only_failure_is_not_among_the_successes_the_threshold_is_fitted_on(tmp_path, alarms):
+    """A's tenth episode peaks at 36 and holds the goal for 2 steps, one short of the hold. It is a failure, so
+    every unseen-task threshold is that of 9 successes at level 2. Taken as a success for having touched the
+    goal, it would raise B's to 36, and B's 30 failures, alarmed at level 5, would never be warned.
+    """
+    touched = ep(A, LAYOUT, calls=((5, 6),), touch=(50, 51))
+    log, map_path, _ = write_run(tmp_path, fit_plan(tenth=touched))
+    logged = json.loads((log / "episodes.jsonl").read_text().splitlines()[9])
+    assert (logged["success"], logged["first_success_step"], logged["stable_step"]) == (False, 50, None)
+    r = run(log, map_path)
+    assert r.returncode == 0, r.stderr
+    thr, n_cal, _ = alarms.seen[0][("disagreement", "unseen task")]
+    assert set(n_cal) == {9} and set(thr) == {4.0}  # A is fitted on B's 9 successes, B on A's 9
+    for row in ("unseen task", "seen task"):
+        for name, lead in (("disagreement", 130), ("timestep", 50)):
+            assert block(r.stdout, f"Lead time, {row}", name) == lead_block(
+                30, 0, 0, 0, 30, f"lead in steps, among those warned: median {lead} ({lead}..{lead})", 0, 18)
+    assert "49 valid episodes: 31 failed, 18 succeeded\n" in r.stdout
 
 
 # --- not judged, and the limits of 5.5 ----------------------------------------------------------------------

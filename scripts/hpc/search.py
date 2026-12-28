@@ -77,7 +77,8 @@ from redqueen.lerobot_hooks import install, set_recorder  # noqa: E402  (after t
 root = Path(a.out)
 meta = {"experiment": "E2", "split": a.split, "suite": a.suite, "seed": a.seed, "eval_seed": a.eval_seed,
         "k_samples": a.k_samples, "stable_steps": a.stable_steps,
-        "clean_language": not a.raw_language, "original_language": False, "n_action_steps": a.nas,
+        "clean_language": not a.raw_language, "original_language": False, "original_tasks": False,
+        "n_action_steps": a.nas,
         "rounds": a.rounds, "batch": a.batch, "pool_size": len(pool)}
 arms = {}
 for name in a.arms:

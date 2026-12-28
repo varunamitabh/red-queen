@@ -97,7 +97,14 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
                 "LiberoEnv.step reset the environment mid-episode: this lerobot revision "
                 "resets on termination (lerobot#4152), which the stable-success hold cannot "
                 "survive. Pin a revision that leaves the reset to the caller.")
+        # LiberoEnv takes its counter modulo the number of stored start states and then advances it, so the
+        # state this reset uses can only be told from the counter before the call.
+        counter = int(self.init_state_id)
         obs, info = orig_reset(self, *args, **kwargs)
+        states = getattr(self, "_init_states", None)
+        if states is None or not len(states):
+            raise RuntimeError("LiberoEnv._init_states holds no start state, so the row cannot say which start "
+                               "state the episode used")
         suite = os.path.basename(os.path.dirname(getattr(self, "_task_bddl_file", "") or "x/x"))
         try:
             solved = bool(self._env.check_success())
@@ -105,7 +112,7 @@ def install(rec: EpisodeRecorder, k_samples: int = 4) -> None:
             solved = False
         self._rq_tracker = _rec().start(
             {"suite": suite, "task_index": int(self.task_id), "task_name": self.task,
-             "instruction": self.task_description, "init_state_id": int(self.init_state_id) - 1,
+             "instruction": self.task_description, "init_state_id": counter % len(states),
              "control_freq": _control_freq(self), "gpu": _gpu_name()},
             success_at_reset=solved, state0=_sim_state(self))
         # Read last: the reset, the work above and the previous episode's write (in start) are not think time.

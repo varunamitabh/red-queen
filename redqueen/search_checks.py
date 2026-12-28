@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
+from .originals import refuse_original_tasks
 from .scenarios import Scenario
 from .splits import by_registry_index
 
@@ -30,8 +31,10 @@ def match_round_rows(batch: list[Scenario], rows: list[dict], where: str) -> lis
 
     Rows and batch are compared as multisets of (suite, registry index); the logged `task_index` is the
     0-based registry index, not the 1-based task id. A missing, extra or duplicated row, or a row from
-    another suite, raises ValueError naming the difference. Returns scenarios in the order of `rows`.
+    another suite, raises ValueError naming the difference, as does a row of an original-tasks run, whose
+    (suite, index) names another scenario. Returns scenarios in the order of `rows`.
     """
+    refuse_original_tasks(rows, where)
     keys = []
     for r in rows:
         if "task_index" not in r:

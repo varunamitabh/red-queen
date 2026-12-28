@@ -414,11 +414,15 @@ def _fake_libero_env(self_reset: bool, script):
         def __init__(self):
             self._env = Inner()
             self.task_id, self.task, self.task_description = 3, "t", "d"
-            self.init_state_id = 1
+            # LeRobot e581c1d, src/lerobot/sim/integrations/libero.py (read 2026-12-27): the counter starts at
+            # episode_index (0 with one env); reset() uses _init_states[init_state_id % len] and THEN adds the
+            # stride (n_envs, 1 here). Only the number of states matters to the hooks.
+            self.init_state_id, self._init_states = 0, list(range(50))
             self._task_bddl_file = "/x/libero_10/t.bddl"
 
         def reset(self):
             self._env.reset()
+            self.init_state_id += 1
             return {}, {"is_success": False}
 
         def step(self, action):

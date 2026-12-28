@@ -7,6 +7,7 @@ import collections
 import json
 from pathlib import Path
 
+from redqueen.originals import refuse_original_tasks
 from redqueen.scenarios import load_scenarios
 from redqueen.splits import by_registry_index
 from redqueen.stats import wilson_interval
@@ -19,6 +20,7 @@ a = p.parse_args()
 rows = [json.loads(line) for d in a.dirs for f in sorted(Path(d).rglob("episodes.jsonl")) for line in open(f)]
 if not rows:
     raise SystemExit("no episodes.jsonl found")
+refuse_original_tasks(rows, ", ".join(a.dirs))
 scenario_at = by_registry_index(load_scenarios(a.classification)[0])
 valid = [r for r in rows if r["valid"]]
 

@@ -27,6 +27,12 @@ In the successes, recoveries took 0.6% of all steps to success. The script does 
 
 **Limits.** One rollout per scenario. The 10 cm line was fixed before any object position was read, but after the E1 alarm results were known. Leaving out 1958 was decided later, after its object positions had been read, and it lowers the count: 1958 meets the rule at step 0 (0.398 m, against a line at 0.80 m). With it kept, the count would be 3 of 538, 0.6% (0.2% to 1.6%), still too few to judge.
 
+## 2026-12-27: Code change: the original tasks can be run, for E0 (no run yet)
+
+!! BREAKS LOG FORMAT: every hooked `run_eval.py` and `search.py` row gains `original_tasks`, and `run_eval.py` rows also gain `n_action_steps` when `--policy.n_action_steps=` is given (search rows already had it). `init_state_id` is now the stored start state the reset used (LeRobot's counter before the reset, modulo the number of states) instead of the counter afterwards minus 1. Every earlier run used one episode per task, where both are 0. Older rows stay readable: a row without `original_tasks` is a variant. No earlier number changes meaning.
+
+`run_eval.py --original-tasks` registers a suite's 10 original LIBERO tasks, in stock order, in place of its variants, and the new `scripts/hpc/e0.sbatch` runs E0's two arms with it (PLAN T6, D-13). `check_logs.py` fails an original-tasks log unless every task ran from each start state 0 to n-1 once, under its own name, with a policy call every `n_action_steps` steps. Every script that looks rows up as variants now refuses original-tasks rows, because original task i and variant i of a suite share `(suite, index)`. **Nothing has been run:** that the real LIBERO-plus and LeRobot take the registration is CLUSTER CHECK T6/6.4.
+
 ## 2026-12-27: Code change: lead time and recovery time can be computed (no run yet)
 
 `scripts/analyze_lead.py` (T5/5.4) applies D-12 to a finished log and its object map: a failure is irrecoverable from the first step at which a goal object is more than 10 cm below its table top, and lead time is that step minus the first-alarm step of E1's held-out alarm, with 0 or less counting as no warning. Scenarios with a goal object off its table at the start are left out and named. It also describes recovery time (a lift that ends and is followed by another lift of the same object).

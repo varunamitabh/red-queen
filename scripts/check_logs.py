@@ -11,6 +11,10 @@ A row recording k_samples 1 with one chunk per call is a timing run: it has no s
 without them, and is reported as unusable for the monitor.
 E1 rows also need a finite, non-negative think_s for every step, a positive control_freq and a gpu name; logs written
 before those existed are not asked for them.
+An episodes.jsonl of an original-tasks run (E0; rows with original_tasks) must hold only such rows, the
+original task named at each index, and every one of the suite's 10 tasks from each start state 0 to n-1 exactly
+once, n being --eval.n_episodes; every row records the --policy.n_action_steps it was given, and the policy
+calls of every episode are that many steps apart from step 0.
 Prints each episodes.jsonl's original_language setting and fails one that mixes reworded and original
 episodes; rows written before the field existed had it off.
 For an episodes.jsonl of search.py (rows with experiment E2) or rollout.sbatch (experiment E1) it prints
@@ -30,6 +34,7 @@ from pathlib import Path
 import numpy as np
 
 from redqueen.monitor import chunk_disagreement
+from redqueen.originals import ORIGINAL_TASKS
 
 ARRAYS = ("chunks", "features", "actions", "state")
 UNREADABLE = (OSError, ValueError, EOFError, zipfile.BadZipFile, zlib.error)  # a truncated or corrupt .npz
@@ -54,6 +59,45 @@ def timing_problems(row: dict, think: np.ndarray | None, n_steps: int, label: st
     return problems
 
 
+def replanning_problems(row: dict, calls: np.ndarray | None, n_steps: int, label: str) -> list[str]:
+    """An original-tasks episode must have asked the policy every n_action_steps steps, from step 0."""
+    every = row.get("n_action_steps")
+    if isinstance(every, int) and every > 0 and calls is not None:
+        if np.array_equal(calls, np.arange(0, n_steps, every)):
+            return []
+    return [f"{label}: the policy calls are not every {every} steps from step 0 (n_action_steps)"]
+
+
+def original_task_problems(rows: list[dict], label: str) -> list[str]:
+    """What one episodes.jsonl of an original-tasks run holds that it should not, or lacks."""
+    if not all(row.get("original_tasks") for row in rows):
+        return [f"{label}: mixes original tasks and variants"]
+    if len({row.get("lerobot_args") for row in rows}) > 1:
+        return [f"{label}: more than one lerobot_args in one log"]
+    args = dict(t.split("=", 1) for t in str(rows[0].get("lerobot_args")).split() if "=" in t)
+    absent = [f for f in ("--env.task", "--eval.n_episodes", "--policy.n_action_steps") if f not in args]
+    if absent:
+        return [f"{label}: lerobot_args lack {', '.join(absent)}"]
+    problems = []
+    every = args["--policy.n_action_steps"]
+    wrong = sum(str(row.get("n_action_steps")) != every for row in rows)
+    if wrong:
+        problems.append(f"{label}: {wrong} of {len(rows)} rows do not record n_action_steps {every}")
+    for row in rows:
+        names, i = ORIGINAL_TASKS.get(row["suite"], ()), row["task_index"]
+        if not (0 <= i < len(names) and row["task_name"] == names[i]):
+            problems.append(f"{label}: {row['suite']} {i} ran {row['task_name']!r}, "
+                            "not the original task at that index")
+    suite, n = args["--env.task"], int(args["--eval.n_episodes"])
+    want = Counter((suite, i, k) for i in range(len(ORIGINAL_TASKS.get(suite, ()))) for k in range(n))
+    got = Counter((row["suite"], row["task_index"], row["init_state_id"]) for row in rows)
+    differs = [f"{what} " + ", ".join(f"{s} {i} state {k}" for s, i, k in sorted(bad.elements()))
+               for what, bad in (("missing", want - got), ("extra", got - want)) if bad]
+    if differs:
+        problems.append(f"{label}: " + "; ".join(differs))
+    return problems
+
+
 def check_episode(row: dict, path: Path, label: str) -> list[str]:
     """Problems with one episode; `label` names its file so the run it belongs to is clear."""
     try:
@@ -63,9 +107,12 @@ def check_episode(row: dict, path: Path, label: str) -> list[str]:
                 return [f"{label}: file has no {', '.join(absent)}"]
             ch, feat, act, st = (z[k] for k in ARRAYS)
             think = z["think_s"] if "think_s" in z.files else None
+            calls = z["chunk_step"] if "chunk_step" in z.files else None
     except UNREADABLE as e:
         return [f"{label}: cannot read ({type(e).__name__}: {e})"]
     problems = timing_problems(row, think, len(act), label) if row.get("experiment") == "E1" else []
+    if row.get("original_tasks"):
+        problems += replanning_problems(row, calls, len(act), label)
     print(f"\n{label}  task {row['task_index']}  steps {row['steps']}  success {row['success']}")
     print(f"  chunks   {ch.shape}  {ch.dtype}")
     print(f"  features {feat.shape}  actions {act.shape}  state {st.shape}")
@@ -156,6 +203,10 @@ def main(argv: list[str] | None = None) -> int:
             line, mixed = language_setting(rows, name)
             settings.append(line)
             problems += mixed
+            if any(row.get("original_tasks") for row in rows):
+                settings += [setting_line(key, [r.get(key) for r in rows], name)
+                             for key in ("original_tasks", "n_action_steps")]
+                problems += original_task_problems(rows, name)
             experiments = {row.get("experiment") for row in rows}
             if "E1" in experiments:
                 settings += [setting_line(key, [r.get(key) for r in rows], name) for key in ("control_freq", "gpu")]

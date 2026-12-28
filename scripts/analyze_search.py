@@ -36,6 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
+from redqueen.originals import refuse_original_tasks
 from redqueen.scenarios import FAMILIES, load_scenarios
 from redqueen.splits import by_registry_index
 from redqueen.stats import bootstrap_lift_ci, wilson_interval
@@ -81,6 +82,7 @@ def rate_columns(failures: int, n: int) -> str:
 summary, fails, rows_of = {}, {}, {}
 for name, path in arms.items():
     rows = rows_of[name] = [json.loads(line) for line in open(path)]
+    refuse_original_tasks(rows, path)
     valid = [r for r in rows if r["valid"]]
     failed = np.array([not r["success"] for r in valid], dtype=bool)
     scenario_of = [registered(r) for r in valid]

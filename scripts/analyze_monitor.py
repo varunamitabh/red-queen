@@ -35,6 +35,7 @@ import numpy as np
 from redqueen.conformal import conformal_threshold, first_alarm
 from redqueen.language import base_task
 from redqueen.monitor import running_max, timestep_baseline, values_at
+from redqueen.originals import refuse_original_tasks
 from redqueen.scenarios import load_scenarios
 from redqueen.scores import SCORES, action_norm, episode_scores
 from redqueen.splits import CLASSIFICATION, by_registry_index
@@ -63,6 +64,7 @@ def read_rows(root: Path) -> list[tuple[Path, dict]]:
     for jl in sorted(root.rglob("episodes.jsonl")):
         for line in open(jl):
             row = json.loads(line)
+            refuse_original_tasks([row], jl)  # before the next check: their tasks repeat by design
             key = (row["suite"], row["task_index"])
             if key in seen:
                 raise SystemExit(f"{key[0]} task_index {key[1]} appears twice, in {seen[key]} and {jl}: "

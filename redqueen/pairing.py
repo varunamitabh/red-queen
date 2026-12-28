@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from redqueen.originals import refuse_original_tasks
 from redqueen.stats import mcnemar_exact, paired_discordant, wilson_interval
 
 N_BOOT, BOOT_SEED = 10_000, 0
@@ -17,6 +18,7 @@ Key = tuple[str, int]
 def logged_rows(path: Path) -> list[tuple[Key, dict]]:
     """The rows of one episodes.jsonl, each keyed by (suite, 0-based registry index)."""
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    refuse_original_tasks(rows, path)
     return [((r["suite"], int(r["task_index"])), r) for r in rows]
 
 

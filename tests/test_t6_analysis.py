@@ -32,6 +32,8 @@ SUITES = ("libero_spatial", "libero_object", "libero_goal", "libero_10")
 # By hand from PLAN T6 and e0.sbatch: (replanning interval, start states per task), and the step limits of 6.1.
 ARMS = {"P": (1, 10), "R": (10, 30)}
 LIMIT = {"libero_spatial": 280, "libero_object": 280, "libero_goal": 300, "libero_10": 520}
+# B200 is the name E1's rows recorded (RESULTS, T4); the second is any other string.
+B200, RTX = "NVIDIA B200", "NVIDIA RTX PRO 6000"
 # oracle.check_validity's reasons other than a crash
 SOLVED, NON_FINITE, OUT_OF_RANGE = ("solved before the policy acted", "non-finite simulator state",
                                     "simulator state out of range")
@@ -66,7 +68,7 @@ def make_row(arm, suite, i, k, first=None, stable=None, reasons=(), episodes=Non
             "instruction": instruction, "init_state_id": k, "file": f"episodes/{suite}_{i}_{k:05d}.npz",
             "steps": steps, "n_calls": math.ceil(steps / every), "success": stable is not None,
             "first_success_step": first, "stable_step": stable, "valid": not reasons,
-            "invalid_reasons": list(reasons), "wall_s": 1.0}
+            "invalid_reasons": list(reasons), "wall_s": 1.0, "gpu": B200}
 
 
 def fails(arm, suite, i, k):
@@ -712,3 +714,123 @@ def test_the_rows_of_the_jobs_own_arguments_pass_every_check(tmp_path, monkeypat
     assert len(rows) == 10 * ARMS[arm][1]
     assert rows[0]["first_success_step"] == 1 and rows[0]["success"]
     assert E0.log_problems(rows, arm, suite, f"{arm}/{suite}") == []
+
+
+# --- the GPU types (6.3b) ----------------------------------------------------------------------------------------
+
+GPU_HEADER = "GPU type per arm and suite (the gpu field of each row):"
+NO_GPU = ("  WARNING: no GPU recorded (the gpu field is missing or empty, or 'cpu', written when torch sees no CUDA "
+          "device): ")
+UNMATCHED = ". Those rows are not taken to be on the same type as any other."
+ABSENT = object()
+
+
+def set_gpus(changes):
+    """An edit for make_run: changes[arm, suite] lists (number of rows, gpu) taken in order from the log's start."""
+    def edit(arm, suite, rows):
+        start = 0
+        for number, gpu in changes.get((arm, suite), ()):
+            for row in rows[start:start + number]:
+                if gpu is ABSENT:
+                    del row["gpu"]
+                else:
+                    row["gpu"] = gpu
+            start += number
+        return rows
+    return edit
+
+
+def gpu_block(out):
+    lines = out.splitlines()
+    start = lines.index(GPU_HEADER)
+    return lines[start + 1:lines.index("", start)]
+
+
+def per_log(other):
+    """The eight per-log lines: every row on a B200, except where other[arm, suite] says otherwise."""
+    return [f"  arm {arm} {suite}: " + other.get((arm, suite), f"{B200} ({10 * n} rows)")
+            for arm, (_, n) in ARMS.items() for suite in SUITES]
+
+
+def places(*left_out):
+    return ", ".join(f"arm {arm} {suite}" for arm in ARMS for suite in SUITES if (arm, suite) not in left_out)
+
+
+def test_one_gpu_type_is_named_per_arm_and_suite_without_a_warning(tmp_path, capsys):
+    code, out = analyze(make_run(tmp_path), capsys)
+    assert code == 0, out
+    assert gpu_block(out) == per_log({})
+
+
+def test_two_gpu_types_across_jobs_are_warned_about_with_what_ran_on_which(tmp_path, capsys):
+    edit = set_gpus({("P", "libero_object"): [(100, RTX)], ("R", "libero_10"): [(300, RTX)]})
+    code, out = analyze(make_run(tmp_path, edit=edit), capsys)
+    assert code == 0, out
+    assert gpu_block(out) == per_log({("P", "libero_object"): f"{RTX} (100 rows)",
+                                      ("R", "libero_10"): f"{RTX} (300 rows)"}) + [
+        "  WARNING: the run used 2 GPU types.",
+        f"    {B200} ran: {places(('P', 'libero_object'), ('R', 'libero_10'))}",
+        f"    {RTX} ran: arm P libero_object, arm R libero_10"]
+
+
+def test_two_gpu_types_within_one_job_are_warned_about(tmp_path, capsys):
+    """The other type is on the last 40 rows of one log, so reading a log's first row would miss it."""
+    edit = set_gpus({("P", "libero_goal"): [(60, B200), (40, RTX)]})
+    code, out = analyze(make_run(tmp_path, edit=edit), capsys)
+    assert code == 0, out
+    assert gpu_block(out) == per_log({("P", "libero_goal"): f"{B200} (60 rows), {RTX} (40 rows)"}) + [
+        "  WARNING: the run used 2 GPU types.",
+        f"    {B200} ran: {places()}",
+        f"    {RTX} ran: arm P libero_goal"]
+
+
+@pytest.mark.parametrize("value", [ABSENT, "", "cpu", None, 0], ids=["absent", "empty", "cpu", "null", "number"])
+def test_a_row_without_a_gpu_is_flagged_and_does_not_stop_the_verdict(tmp_path, capsys, value):
+    """One type besides: the rows without one are not a second type, and are not counted as the first."""
+    edit = set_gpus({("P", "libero_spatial"): [(3, value)], ("R", "libero_goal"): [(7, value)]})
+    code, out = analyze(make_run(tmp_path, edit=edit), capsys)
+    assert code == 0, out
+    assert lines_with(out, "VERDICT", "rule 4"), out
+    assert gpu_block(out) == per_log({
+        ("P", "libero_spatial"): f"{B200} (97 rows), not recorded (3 rows)",
+        ("R", "libero_goal"): f"{B200} (293 rows), not recorded (7 rows)"}) + [
+        NO_GPU + "arm P libero_spatial (3 rows), arm R libero_goal (7 rows)" + UNMATCHED]
+
+
+def test_a_run_that_records_no_gpu_at_all_is_flagged_for_every_log(tmp_path, capsys):
+    """Every row alike is not agreement: no type is named, and all eight logs are flagged."""
+    edit = set_gpus({(arm, suite): [(300, "cpu")] for arm in ARMS for suite in SUITES})
+    code, out = analyze(make_run(tmp_path, edit=edit), capsys)
+    assert code == 0, out
+    block = gpu_block(out)
+    assert block[:8] == [f"  arm {arm} {suite}: not recorded ({10 * n} rows)"
+                         for arm, (_, n) in ARMS.items() for suite in SUITES]
+    assert block[8:] == [NO_GPU + ", ".join(f"arm {arm} {suite} ({10 * n} rows)"
+                                            for arm, (_, n) in ARMS.items() for suite in SUITES) + UNMATCHED]
+
+
+@pytest.mark.parametrize("edit", [
+    set_gpus({("P", "libero_goal"): [(40, RTX)]}), set_gpus({("R", "libero_object"): [(300, RTX)]}),
+    set_gpus({("P", "libero_10"): [(5, ABSENT)]})], ids=["within a job", "across jobs", "not recorded"])
+def test_the_gpu_warning_changes_nothing_else(tmp_path, capsys, edit):
+    """The whole report but the GPU block, verdict included, and the exit status, as with one type."""
+    def rest(out):
+        lines = out.splitlines()[1:]  # the first line names the directory
+        start = lines.index(GPU_HEADER)
+        return lines[:start] + lines[lines.index("", start):]
+
+    outcome = hits((70, 65, 60, 60))
+    code, out = analyze(make_run(tmp_path / "one", outcome), capsys)
+    warned_code, warned = analyze(make_run(tmp_path / "warned", outcome, edit=edit), capsys)
+    assert code == warned_code == 0
+    assert "WARNING" in "\n".join(gpu_block(warned))
+    assert lines_with(out, "VERDICT", "rule 3", "63.75%"), out
+    assert rest(warned) == rest(out)
+
+
+@pytest.mark.parametrize("available,recorded", [(False, None), (True, RTX)])
+def test_what_the_hooks_write_without_a_gpu_is_not_read_as_a_type(monkeypatch, available, recorded):
+    """Through lerobot_hooks itself, so the two cannot drift apart. The fake torch has only what it calls."""
+    cuda = types.SimpleNamespace(is_available=lambda: available, get_device_name=lambda: RTX)
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=cuda))
+    assert E0.gpu_of({"gpu": lerobot_hooks._gpu_name()}) == recorded

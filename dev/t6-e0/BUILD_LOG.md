@@ -204,6 +204,12 @@ time product over 43200 s.
 
 PASTE BACK: the `expected:` line and the path printed under it, the output of A, of the `grep` and of the Python check in C, and the `git log --oneline -1` line.
 
+**Note, 2026-12-28, after the trial (job 57276604, code `099e7e7`; PROGRESS).** The nearest-stored-state rule in the
+block above (part C, its PASS IF and FAIL IF) failed as written and was replaced after its output was seen. It
+counted the arm and gripper joints, after the first action: 21 of 160 episodes were nearest to another stored state,
+none of them in Spatial 5 or LIBERO-10 0, 1 or 7. On the object columns (a second check of the same logs, its reading
+fixed before its output) the recorded state was nearest in 160 of 160 episodes. Do not reuse the first rule.
+
 ## Step 6.3: the analysis (base 099e7e7)
 
 ### Micro-plan
@@ -287,8 +293,10 @@ IMPLEMENTATION, RESULTS, this log. No existing test file was edited.
 PURPOSE: the E0 run itself: whether our setup reproduces the published numbers, by PLAN T6's rules. Tier L proved
 only the arithmetic and the refusals, on hand-made rows.
 
-Before: the branch `rq-t6-e0` with this step committed must be on `origin` (pushed only at the user's request) and
-checked out in the cluster clone. `MUJOCO_GL` stays unset.
+Before: the branch `rq-t6-e0`, at the commit the orchestrator names (it holds step 6.3b), must be on `origin`
+(pushed only at the user's request). `MUJOCO_GL` stays unset.
+
+**Run all 8 jobs on one GPU type. B200 is recommended, because E1 ran on it.**
 
 COMMAND (from the repo root of the cluster clone; each part is for a new shell):
 
@@ -296,7 +304,7 @@ COMMAND (from the repo root of the cluster clone; each part is for a new shell):
 # 1. before submitting (login node)
 export RQ_ROOT=<as before>
 source scripts/hpc/env.sh
-git pull --ff-only && git log --oneline -1
+git fetch origin && git checkout rq-t6-e0 && git pull --ff-only && git log --oneline -1
 git status --porcelain --untracked-files=no
 echo "expected: $(pwd -P)/redqueen/__init__.py"
 (cd / && python -c "import redqueen; print(redqueen.__file__)")
@@ -305,7 +313,8 @@ ls "$RQ_OUT/e0"                      # must not list "e0" (the trial is e0_n2)
 ```
 
 ```bash
-# 2. submit: 8 array tasks. N and TAG left over from the trial would be exported into the jobs
+# 2. submit: 8 array tasks. N and TAG left over from the trial would be exported into the jobs.
+#    Use GPU flags that give one type to all 8 (B200 recommended)
 export RQ_ROOT=<as before>
 source scripts/hpc/env.sh
 unset N TAG
@@ -313,7 +322,8 @@ sbatch <account/partition/GPU flags> --array=0-7 --export=ALL,RQ_ROOT=$RQ_ROOT s
 ```
 
 ```bash
-# 3. after all 8 have finished. check_logs reads every .npz: use a CPU session if the login node limits that
+# 3. after all 8 have finished. check_logs reads every .npz: use a CPU session if the login node limits that.
+#    Replace <jobid> with the number sbatch printed
 export RQ_ROOT=<as before>
 source scripts/hpc/env.sh
 grep -hE "^(run dir|commit|uncommitted changes|lerobot commit|libero-plus commit|original-tasks|wall=|job OK)" \
@@ -351,23 +361,46 @@ fails). The longest job about 5 h; the 12 h limit is per job.
 
 PASS IF, all of:
 - the two redqueen paths are equal; `git status` prints nothing; the model's sha256 starts `71d9563c`;
-- 8 `job OK:` lines; every job shows the same `commit:` (the one `git log` printed), `uncommitted changes to
-  tracked files: none`, `lerobot commit:` `e581c1d...` and `libero-plus commit:` `4976dc3...`;
+- 8 `job OK:` lines; `git log` in part 1 and every job's `commit:` show the commit the orchestrator names; every
+  job shows `uncommitted changes to tracked files: none`, `lerobot commit:` `e581c1d...` and `libero-plus commit:` `4976dc3...`;
 - 8 `exit 0` from check_logs, with `checked 100 of 100` and `n_action_steps ... 1 100` for arm P, `checked 300 of
   300` and `10 300` for arm R, and the `OK:` line;
 - 8 lines with `rows that differ 0`, and each count equal to that suite's first-frame count in the report;
 - analyze_e0 exits 0 (so no episode crashed, in either arm) with `episodes: arm P 400, arm R 1200; none missing or
   extra` and a `VERDICT, rule 2`, `3` or `4` line. Which rule applies is the result, not part of the check: rule 4 is a valid outcome.
 
-FAIL IF any of: `analyze_e0 NOT run` (paste the named directory's `$RQ_OUT/e0/check_<arm>_<suite>.txt`);
-`NO VERDICT` (paste its reasons); a job or check_logs fails; another commit, checkpoint or import
-path; a row that differs from its .npz or a count that differs from the report. Invalid episodes are not a failure
-by themselves: paste their reasons. A `crashed:` one is: it gives `NO VERDICT`, names the arm, suite, task and start
-state, and that array task is run again as below.
+FAIL IF any of: a job ends without `job OK:`; `analyze_e0 NOT run` (paste the named directory's
+`$RQ_OUT/e0/check_<arm>_<suite>.txt`, and anything printed just above its `== <arm> <suite>: exit` line); `NO VERDICT` (paste its
+reasons); a check_logs fails; another commit, checkpoint or import path; a row that differs from its .npz or a count
+that differs from the report. Invalid episodes are not a failure by themselves: paste their reasons.
 
-To run a failed array task again: move its directory out of `$RQ_OUT/e0/e0/` and resubmit `--array=<i>`.
+A crashed episode is different: there is no verdict until its job is rerun. It shows as a failed job (the traceback
+is in `eval.log` in the run directory, and its last 60 lines are in the slurm file) with a partial log, and then as
+`analyze_e0 NOT run` or as `NO VERDICT`. `analyze_e0 NOT run` is the usual one: check_logs.py exits 1 on the missing
+episodes, and on the crashed row itself in arm P, and in arm R when the crash step is a multiple of 10. Either way,
+paste the end of the slurm file and run that array task again.
 
-PASTE BACK: everything parts 1 and 3 print (part 3 ends with the whole report).
+GPU types: a `WARNING:` under the report's GPU list is not a FAIL IF and changes no number or rule. Paste it.
+
+To run a failed array task again (also one that failed for another reason), with the same commit and GPU type. Its
+old directory has to be moved away, since e0.sbatch refuses an existing one; if it was never made, skip the `mv`:
+
+```bash
+export RQ_ROOT=<as before>
+source scripts/hpc/env.sh
+unset N TAG
+git log --oneline -1      # still the commit the orchestrator names
+# tasks 0-3 are arm P and 4-7 arm R, each in the order libero_spatial libero_object libero_goal libero_10
+mv "$RQ_OUT/e0/e0/<P or R>/<suite>" "$RQ_OUT/e0/failed_<P or R>_<suite>_$(date +%s)"
+sbatch <the same account/partition/GPU flags> --array=<i> --export=ALL,RQ_ROOT=$RQ_ROOT scripts/hpc/e0.sbatch
+```
+
+Then run part 3 again. In its `grep`, list the rerun's `slurm-rq-e0-<newjobid>_<i>.out` in place of the failed
+task's file.
+
+PASTE BACK: the flags used in part 2, and everything parts 1 and 3 print (part 3 ends with the whole report). Check
+that the report holds the GPU lines: `GPU type per arm and suite (the gpu field of each row):`, one line per arm and
+suite, and any `WARNING:` lines under them.
 
 ## Step 6.3 fix, after review 1 (FAIL); base still 099e7e7
 
@@ -434,3 +467,54 @@ pass on the old code (test-strength items); the mutants show they bite.
 Mutants (scratch copy, 10 run, 10 caught): 90% interval (1 fail); 99% (5); no crash rule (5); crash rule on arm P
 only (3); reason must equal `crashed` (5); any invalid reason is a crash (10); early-end check on invalid rows (5);
 call-count check on invalid rows (3); interval averaging the tasks' own rates (1); 1000 draws (1).
+
+## Step 6.3b: name the GPUs (base d32067f)
+
+### Micro-plan
+
+Files and functions:
+- `scripts/analyze_e0.py`: new `gpu_of(row)` and `gpu_lines(logs)`, one call in `report` after the invalid counts.
+  `gpu` is not added to `FIELDS`: a row without it must not trigger rule 1 (the step: warning only).
+- `tests/test_t6_analysis.py`: `make_row` gets `gpu` (the recorder writes it); new tests.
+- IMPLEMENTATION (analyze_e0 paragraph). This log: the T6/6.4 full-run block, and a dated note under the trial block.
+
+What the field holds: `lerobot_hooks.reset` writes `_gpu_name()`, which is `torch.cuda.get_device_name()`, or the
+string "cpu" when torch sees no CUDA device; the recorder copies it to the row (crashed rows too, since it is set
+at reset). So "cpu" means no GPU was found and counts as not recorded, like missing, empty or a non-string.
+
+Invariants: I6 (setting read from the row), I3 untouched (no row dropped). Patterns: P8 (a row without a GPU is
+counted and named, not skipped), P12 (mixed hardware). §5: missing / empty / "cpu" / non-string value, a whole log
+without one, the whole run without one, two types across jobs and within one job. §7: none (no number, no field).
+
+Worked example: arm P libero_goal (100 rows) with 60 on A and 40 on B, all else on A: its line says
+`A (60 rows), B (40 rows)`; the warning lists arm P libero_goal under A and under B. With 40 rows lacking the field
+instead of on B: one type, so no types warning; `not recorded (40 rows)` and the no-GPU warning.
+
+The report is the only place that prints these lines: under `NO VERDICT` nothing else is printed, as before.
+
+## Step 6.3b record (2026-12-28; base d32067f)
+
+Files: `scripts/analyze_e0.py` (`gpu_of`, `gpu_lines`, one call in `report`), `tests/test_t6_analysis.py`,
+IMPLEMENTATION, this log. No RESULTS entry: no number and no log field changes.
+
+Test first, with stubs (`gpu_of` returning the raw field, `gpu_lines` only the header): 13 failed, 100 passed, all on
+assertions (the GPU block is empty). The passing new case is "GPU found", which the stub already did.
+
+Mutants of `analyze_e0.py` (scratch copy, `tests/test_t6_analysis.py`; 14 run, 14 caught): "cpu" a type (3 fail);
+empty a type (1); non-string a type (1); first row of each log only (9); unrecorded rows dropped silently (7);
+unrecorded counted as the log's type (7); warns with one type (6); warns only within one job (2); unrecorded as a
+second type (5); warning names the last log only (2); arm P only (10); `gpu` added to FIELDS (2); exit 1 on mixed
+types (10); a second warning beside the verdict (3).
+
+Commands: import check from `/` prints the worktree; full suite 771 passed (757 at the base), 170 s; ruff gate and
+`py_compile` clean; `tests/test_t6_analysis.py` 113 passed. No shell or SLURM script changed.
+
+Full-run block: crash wording, the orchestrator-named commit, one GPU type, the GPU lines in PASTE BACK, a rerun
+command, and part 1 now fetches and checks out `rq-t6-e0` before pulling (a clone left on another branch would have
+pulled that one). The other commands were read against e0.sbatch, env.sh, check_logs.py and analyze_e0.py and left
+as they were. None of it has run on the cluster. UNVERIFIED: that a crash in `env.step` on the real stack makes
+`lerobot-eval` exit non-zero (the block accepts either way it can show).
+
+Checked locally: `bash -n` on the full-run block's four shell parts (placeholders filled in); the crash wording against
+the real `EpisodeRecorder` and `check_logs.py` (replanning fault with n_action_steps 1 after 0 and 5 steps, and with
+10 after 0 and 10 steps; none after 5 or 11).

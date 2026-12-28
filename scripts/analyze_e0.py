@@ -256,6 +256,39 @@ def invalid_lines(logs: Logs) -> list[str]:
     return out
 
 
+def gpu_of(row: dict) -> str | None:
+    """The row's GPU type, or None if none is recorded. lerobot_hooks writes "cpu" when torch sees no CUDA device."""
+    gpu = row.get("gpu")
+    return gpu if isinstance(gpu, str) and gpu not in ("", "cpu") else None
+
+
+def gpu_lines(logs: Logs) -> list[str]:
+    """The GPU types per arm and suite, with a warning for more than one type and for rows without one.
+    A warning only: nothing here reaches the verdict.
+    """
+    out = ["", "GPU type per arm and suite (the gpu field of each row):"]
+    ran, lacking = {}, []  # GPU type -> the logs with a row on it; the logs with a row that records none
+    for arm in ARMS:
+        for suite in SUITES:
+            types = Counter(gpu_of(row) for row in logs[arm, suite])
+            none = types.pop(None, 0)
+            parts = [f"{gpu} ({n} rows)" for gpu, n in sorted(types.items())]
+            for gpu in types:
+                ran.setdefault(gpu, []).append(f"arm {arm} {suite}")
+            if none:
+                parts.append(f"not recorded ({none} rows)")
+                lacking.append(f"arm {arm} {suite} ({none} rows)")
+            out.append(f"  arm {arm} {suite}: {', '.join(parts)}")
+    if len(ran) > 1:
+        out.append(f"  WARNING: the run used {len(ran)} GPU types.")
+        out += [f"    {gpu} ran: {', '.join(where)}" for gpu, where in sorted(ran.items())]
+    if lacking:
+        out.append("  WARNING: no GPU recorded (the gpu field is missing or empty, or 'cpu', written when torch "
+                   f"sees no CUDA device): {', '.join(lacking)}. Those rows are not taken to be on the same type "
+                   "as any other.")
+    return out
+
+
 def published_lines(logs: Logs) -> list[str]:
     """PLAN T6's source table with our first-frame rates under it."""
     def line(rates, mean, every, trials, source):
@@ -358,7 +391,7 @@ def verdict_lines(logs: Logs) -> list[str]:
 def report(logs: Logs) -> list[str]:
     sizes = ", ".join(f"arm {arm} {sum(len(logs[arm, s]) for s in SUITES)}" for arm in ARMS)
     out = [f"episodes: {sizes}; none missing or extra, every row as the protocol says"]
-    out += invalid_lines(logs) + published_lines(logs) + suite_lines(logs) + mean_lines(logs)
+    out += invalid_lines(logs) + gpu_lines(logs) + published_lines(logs) + suite_lines(logs) + mean_lines(logs)
     out += ["", "Start states that settle differently from MuJoCo 3.4.0 on (ours was 3.8.1, T6/6.1). These four "
             "tasks stay in the judged mean:"]
     out += [line for suite, i in AFFECTED for line in task_lines(logs, suite, i)]

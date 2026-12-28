@@ -314,7 +314,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 - [C] **5.3 CLUSTER CHECK: build the map (user, no GPU).** First the 16 scenarios of `e1_prove`, which also gives the time per scenario; then all 663. Pass if every scenario is mapped, every checked object position agrees to within 0.1 mm, and the goal agrees with `raw_success` on at least 99% of checked states (logged states are rounded to float32, so contact at the edge may flip). It prints no drop counts, so the rule stays blind.
 
-- [ ] **5.4 The analysis reports lead time and recovery time.**
+- [x] **5.4 The analysis reports lead time and recovery time.**
   - New `scripts/analyze_lead.py`, taking the log and the map. It reuses the held-out alarms of 4.2 and `conformal.lead_time`, joined by (suite, index), never by position.
   - Scenarios with any goal object `off_at_start` in the map are left out of every lead-time and recovery figure, and are counted and named in the output, also when there are none (D-12, amended 2026-12-27). They stay in the alarm fit, so the alarms are exactly those of E1. A map row without `off_at_start` stops the script.
   - Lead time per score and for the timestep baseline, unseen-task row first: failures with an irrecoverable step; how many of them were warned before it, warned too late, never warned, or not judged, with Wilson intervals; the median and range of the lead among those warned; false alarms beside it.

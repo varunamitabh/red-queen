@@ -372,7 +372,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **The verdict, fixed now.** The number judged is arm P's first-frame success, averaged over the four suites with equal weight. The first rule that applies decides:
 
-1. **An episode is missing, or a check of 6.4 fails:** no verdict.
+1. **An episode is missing or crashed, or a check of 6.4 fails:** no verdict. (Crashes added 2026-12-28 by the user, before any E0 data; D-13.)
 2. **77.3% or more** (at most 10 points under the paper, DESIGN's line): our setup is in line with the paper.
 3. **62.5% or more** (at most 10 points under the user report for our checkpoint): below the paper, in line with what another user got from this checkpoint. That is no evidence of a fault in our setup, and it does not prove there is none.
 4. **Below 62.5%:** our setup is suspect. Nothing new is run on it until the cause is found, and the E1 and E2 entries get a caveat.
@@ -393,10 +393,16 @@ An interval that resamples whole tasks is printed beside the number. If it cross
   - Per arm and suite: first-frame and stable success with Wilson intervals, beside the table above; the equal-weight mean with its task-resampled interval; the verdict; per-task rates.
   - The four tasks whose start states settle differently from MuJoCo 3.4.0 on (Spatial 5, LIBERO-10 0, 1 and 7) are also listed separately. They stay in the judged mean.
   - Arm P against arm R on the 400 shared starts: difference and exact McNemar.
-  - Invalid episodes are counted with reasons. Published numbers drop none, so if there are any the mean is also given with them included, and the verdict uses that one.
+  - Invalid episodes are counted with reasons. Published numbers drop none, so if there are any the mean is also given with them included, and the verdict uses that one. A crashed episode is different: it stops the verdict (rule 1).
   - Tests: each verdict line at, just above and just below it; a missing episode and a repeated start state stop the verdict; first-frame and stable success kept apart; equal weights with unequal suites; pairs matched by (suite, task, start state), never by position.
   - Result impact: a new quantity.
   - Checkpoint: the suite passes; §11.6 lint.
+
+- [ ] **6.3b Name the GPUs (approved by the user 2026-12-28).** After 6.3, since it changes the same script.
+  - `analyze_e0.py` prints the GPU type per arm and suite, from the `gpu` field every row already has, and warns if the run used more than one type, naming which arm and suite ran on which. A row with no GPU recorded is flagged, never taken as a match.
+  - A warning only: the verdict and its rules do not change.
+  - Tests: one type; two types across jobs; two types within one job; a missing or empty value; the verdict is the same with and without the warning.
+  - Result impact: none. Checkpoint: the suite passes; §11.6 lint.
 
 - [ ] **6.4 CLUSTER CHECK (user, GPU).** First a trial, 2 episodes per task in both arms (160 episodes), to check that the original tasks load with clean instructions, that start states 0 and 1 are used and differ, that the step limits hold, and the time per episode. Its success rates are not read as a result. Then the full run, judged by the rules above.
 
@@ -451,5 +457,6 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-27 v0.18: T5 done and merged.
 - 2026-12-27 v0.19: T6 (E0) proposed.
 - 2026-12-27 v0.20: T6 approved; 6.1 partly done.
+- 2026-12-28 v0.23: a crashed episode means no verdict (rule 1); 6.3b (GPU types) added.
 - 2026-12-27 v0.22: 6.2 done; T7 (faster tests) approved and planned.
 - 2026-12-27 v0.21: 6.1 done, MuJoCo stays at 3.8.1; 6.3 lists the four affected tasks separately.

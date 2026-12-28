@@ -2,6 +2,31 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-27: T5, lead time on the E1 run: too few to judge, 2 of 537 failures are drops off the table
+
+**Run.** CLUSTER CHECK T5/5.5, `scripts/analyze_lead.py` at `586549e` (branch `rq-t5-lead-time`, not merged into `main` when this was written), on the finished E1 logs `outputs/rollouts/e1_full` and their object map `$RQ_OUT/maps/e1_full_objects.jsonl` (job 57228895, CLUSTER CHECK T5/5.3). No new rollouts; the protocol is that of the 2026-12-26 E1 entry. `git status` showed one untracked file, `scripts/hpc/site.env`, and no tracked file changed. Report: `$RQ_OUT/lead_e1_full.txt`.
+
+**What was analysed.** All 663 episodes are valid: 538 failures and 125 successes. One failure is left out, `libero_10` task_index 1958, where the moka pot is already falling at step 0 (D-12, amended). That leaves 537 failures and 125 successes. The held-out alarms, which keep 1958, equal those of the E1 entry.
+
+**Verdict by the rules fixed before the run (PLAN 5.5).**
+
+- **The irrecoverable rule did not contradict itself.** No object came back above the line after the rule fired, and no such episode succeeded.
+- **Too few to judge.** 2 of 537 failures, 0.4% (0.1% to 1.3%), have an irrecoverable step, where the rule needs 30. One is a Light Conditions scenario of the microwave task, at step 335; the other an Objects Layout scenario of the two-mugs-on-plates task, at step 320. No warned share and no lead time is reported for any score.
+
+**Reading.** Under D-12's rule, a goal object more than 10 cm below its table top, E1's failures are almost never drops off the table. This says nothing for or against how early the alarms warn. The rule is a lower bound: it does not see objects that are out of reach, toppled or wedged on the table.
+
+**Recovery time (description only, no verdict).** A recovery is a lift that ends and is followed by another lift of the same object.
+
+| | Failures | Successes |
+| --- | --- | --- |
+| Episodes with at least one recovery | 41/537 8% (6% to 10%) | 1/125 1% (0% to 4%) |
+| Recoveries | 58 | not reported back |
+| Steps between the lifts | median 23 (1 to 321) | 197, in the one episode |
+
+In the successes, recoveries took 0.6% of all steps to success. The script does not say why an object came down, so a recovery is not proof of a dropped grasp.
+
+**Limits.** One rollout per scenario. The rule was fixed before any object position was read, but after the E1 alarm results were known.
+
 ## 2026-12-26: E1: one of three monitor scores predicts failure, weakly
 
 Dated by the day the output was judged.

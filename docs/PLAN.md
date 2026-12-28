@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.15 (2026-12-26). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.16 (2026-12-27). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -326,14 +326,14 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - Result impact: a new quantity. No earlier number changes meaning, and the E1 verdict (D-11) is untouched.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **5.5 CLUSTER CHECK: lead time on `e1_full` (user, no GPU).** Judged by rules fixed now; the first that applies decides:
+- [C] **5.5 CLUSTER CHECK: lead time on `e1_full` (user, no GPU).** Run 2026-12-27: the second rule decides, too few to judge (2 of 537 failures; RESULTS). Judged by rules fixed now; the first that applies decides:
   - **An object comes back above the 10 cm line after the rule fired, or the episode succeeds:** the rule is wrong. Report no lead time and bring those episodes to the user.
   - **Fewer than 30 failures with an irrecoverable step:** too few to judge. Report the count, which is itself a finding: these failures are mostly not drops off the table.
   - **Otherwise:** report the warned share per score beside the timestep baseline's. Give a median lead only for a score that warned at least 10 failures. There is no pass mark and no "better than" claim.
 
 **Expect small numbers.** At this alarm level inconsistency caught 115 of 538 failures and disagreement 163. If 100 failures had an irrecoverable step and the alarms fell on them at the same rate, about 21 and 30 would be caught at all, and fewer in time.
 
-**Gate T5:** 5.2 and 5.4 have a reviewer PASS; 5.1, 5.3 and 5.5 are answered, with the result in RESULTS.md. Then the user decides on the merge.
+**Gate T5:** 5.2 and 5.4 have a reviewer PASS; 5.1, 5.3 and 5.5 are answered, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-27; not merged.**
 
 **Not in T5.** Logging the object map in new rollouts (worth doing before the next large run, but it changes the hooks and the log format); an out-of-reach or toppled rule; the failure-phase taxonomy (phase step 6), which can reuse the map; any change to the monitor, the alarm level, the oracle's success, the validity gate, the splits or the exam.
 
@@ -360,3 +360,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-26 v0.13: T5 (lead time and recovery time) proposed.
 - 2026-12-26 v0.14: T5 approved.
 - 2026-12-26 v0.15: D-12 fires 10 cm below the table top; 5.2 checks starting heights.
+- 2026-12-27 v0.16: 5.2b added, scenes broken from the start left out of 5.4 (D-12 amended); 5.5 run, Gate T5 met.

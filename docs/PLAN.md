@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.16 (2026-12-27). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.17 (2026-12-27). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -331,6 +331,13 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - **Fewer than 30 failures with an irrecoverable step:** too few to judge. Report the count, which is itself a finding: these failures are mostly not drops off the table.
   - **Otherwise:** report the warned share per score beside the timestep baseline's. Give a median lead only for a score that warned at least 10 failures. There is no pass mark and no "better than" claim.
 
+- [ ] **5.6 Two leftovers before the merge.** Approved by the user 2026-12-27 ("Fix, then merge").
+  - **Cluster commands:** every command on the branch that tells the user to run `map_objects.py` with `MUJOCO_GL=osmesa` tries `egl` first, then `disabled`, and prints the one it used. `osmesa` failed on import on this cluster (job 57207694). Which of the other two worked in job 57228895 was not reported, so nothing may say. Records of what was run in the past stay as they are, with a note.
+  - **Missing test:** a failed episode that touched the goal but never held it long enough must count as a failure in `analyze_lead.py`, and so stay out of the successes the alarm threshold is fitted on. The code is right today, so the test is proved by a mutant that takes "touched" for success.
+  - Files: `dev/t5-lead-time/BUILD_LOG.md`, `tests/test_t5_lead.py`, and any other branch file that gives the `osmesa` command. No change to `redqueen/` or to what a script computes.
+  - Result impact: none.
+  - Checkpoint: the suite passes; the mutant fails the new test; §11.6 lint.
+
 **Expect small numbers.** At this alarm level inconsistency caught 115 of 538 failures and disagreement 163. If 100 failures had an irrecoverable step and the alarms fell on them at the same rate, about 21 and 30 would be caught at all, and fewer in time.
 
 **Gate T5:** 5.2 and 5.4 have a reviewer PASS; 5.1, 5.3 and 5.5 are answered, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-27; not merged.**
@@ -361,3 +368,4 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-26 v0.14: T5 approved.
 - 2026-12-26 v0.15: D-12 fires 10 cm below the table top; 5.2 checks starting heights.
 - 2026-12-27 v0.16: 5.2b added, scenes broken from the start left out of 5.4 (D-12 amended); 5.5 run, Gate T5 met.
+- 2026-12-27 v0.17: 5.6 added, two leftovers before the merge.

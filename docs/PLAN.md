@@ -381,7 +381,7 @@ An interval that resamples whole tasks is printed beside the number. If it cross
 
 - [x] **6.1 Read the installed versions (user, no GPU).** Done 2026-12-27: MuJoCo 3.8.1, robosuite 1.4.1, LeRobot 0.7.1; step limits 280, 280, 300, 520, read in LeRobot's source at `e581c1d`; the checkpoint's hash equals the public one (`71d9563c...`, snapshot `6721902`); 10 original start-state files on disk per suite. The original task files (BDDL) and the checkpoint's config on disk were not listed; 6.2 stops on a missing file. **MuJoCo stays at 3.8.1 (user, 2026-12-27).**
 
-- [ ] **6.2 Run the original tasks through the existing launcher.**
+- [x] **6.2 Run the original tasks through the existing launcher.** Done 2026-12-27 (`099e7e7`).
   - `run_eval.py --original-tasks` registers a suite's 10 original tasks, in stock LIBERO's order, in place of its variants, for that process only. New `scripts/hpc/e0.sbatch` runs one arm and one suite per array task and refuses an existing directory (I7).
   - Every row records `original_tasks`, the start-state number and the replanning interval. Task 0 of the originals and variant 0 are different scenarios with the same `(suite, index)`, so every script that looks up variants must refuse such rows (I5, P7); `summarize_rollouts.py` would mislabel them today.
   - Files: `run_eval.py`, the hooks and recorder only for the new fields, `check_logs.py`, `e0.sbatch`, the scripts that must refuse, tests, IMPLEMENTATION, RESULTS.
@@ -411,6 +411,18 @@ DESIGN's description of the checkpoint and its E0 row were corrected with the ap
 
 **Not in T6.** Stock LIBERO in its own environment, and an arm without our hooks: both are the first diagnostics if rule 4 applies. LIBERO-90; the other checkpoint; any perturbed task; any change to the oracle, the validity gate, the splits or the exam.
 
+## T7: a test suite under one minute (worktree `t7-fast-tests`, branch `rq-t7-fast-tests`, from `rq-t6-e0`) — APPROVED 2026-12-27
+
+**Why.** ENGINEERING §3.2 asks for a suite under a minute. It took 77 to 98 s on 2026-12-27, and the T6 tests add to it, so the branch starts from T6's. It goes back into `rq-t6-e0` after a reviewer PASS and reaches `main` with T6.
+
+- [ ] **7.1 Cut the repeated work.**
+  - Measure first (`pytest --durations`), and record where the time goes. The expected cause is one torch import per fake job in the tests that run a job script end to end.
+  - Remove the repeated cost: for example share one job run between tests that only read its output, or stop importing torch where the test does not need it. A test that needs a separate process keeps it.
+  - No test is deleted, skipped, marked slow or loosened, and none stops running the code it runs today. No new dependency.
+  - Change production code only if a lazy import is the plain fix and behaviour stays the same.
+  - Checkpoint: the same tests by name pass before and after; the full suite takes under 60 s in three runs in a row, times recorded; the mutants earlier BUILD_LOGs name for every changed test are still caught; §11.6 lint.
+  - Result impact: none.
+
 ## Next tasks (to be planned after T0 and the open questions)
 
 Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). Two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit). `docs/IMPLEMENTATION.md` ("Tests") and a comment in `tests/test_t1_hook_check.py` still call "unhooked success means the predicate fired" unverified; T1/1.3 run A closed it (T1 merge audit). Cleaning leaves a stray "moved" at the end of 187 LIBERO-Goal Objects Layout instructions (for example id 1913), and the test regex misses it; no LIBERO-10 name is affected (T2 research).
@@ -439,4 +451,5 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-27 v0.18: T5 done and merged.
 - 2026-12-27 v0.19: T6 (E0) proposed.
 - 2026-12-27 v0.20: T6 approved; 6.1 partly done.
+- 2026-12-27 v0.22: 6.2 done; T7 (faster tests) approved and planned.
 - 2026-12-27 v0.21: 6.1 done, MuJoCo stays at 3.8.1; 6.3 lists the four affected tasks separately.

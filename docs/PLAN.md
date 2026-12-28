@@ -331,7 +331,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
   - **Fewer than 30 failures with an irrecoverable step:** too few to judge. Report the count, which is itself a finding: these failures are mostly not drops off the table.
   - **Otherwise:** report the warned share per score beside the timestep baseline's. Give a median lead only for a score that warned at least 10 failures. There is no pass mark and no "better than" claim.
 
-- [ ] **5.6 Two leftovers before the merge.** Approved by the user 2026-12-27 ("Fix, then merge").
+- [x] **5.6 Two leftovers before the merge.** Approved by the user 2026-12-27 ("Fix, then merge").
   - **Cluster commands:** every command on the branch that tells the user to run `map_objects.py` with `MUJOCO_GL=osmesa` tries `egl` first, then `disabled`, and prints the one it used. `osmesa` failed on import on this cluster (job 57207694). Which of the other two worked in job 57228895 was not reported, so nothing may say. Records of what was run in the past stay as they are, with a note.
   - **Missing test:** a failed episode that touched the goal but never held it long enough must count as a failure in `analyze_lead.py`, and so stay out of the successes the alarm threshold is fitted on. The code is right today, so the test is proved by a mutant that takes "touched" for success.
   - Files: `dev/t5-lead-time/BUILD_LOG.md`, `tests/test_t5_lead.py`, and any other branch file that gives the `osmesa` command. No change to `redqueen/` or to what a script computes.

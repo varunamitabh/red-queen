@@ -66,7 +66,7 @@ The full table, and the three deliberate cheats the project will plant to prove 
 | Rollout logging, stable-success oracle, validity gate | Done, with a log checker that verifies each run |
 | E1: can the policy's own outputs predict failure? | Done for the three untrained scores, one rollout on each of 663 scenarios. Inconsistency predicts failure at matched time (AUROC 0.622, 95% 0.559 to 0.698); disagreement and feature drift are inconclusive. As an alarm it is weak: it catches 21% of failures at 11% false alarms. See [RESULTS](docs/RESULTS.md). |
 | E2: does the adversary find more failures than uniform sampling? | Done, one search of 200 episodes per arm: 1.13x the failures of uniform sampling (95% 1.06 to 1.22). It gets there by finding the Language weakness; nothing finer is shown. See [RESULTS](docs/RESULTS.md). |
-| E0: does the checkpoint reproduce published numbers? | Run once, not settled: 66.0% first-frame success over the four original suites (95% 58.5 to 73.3, 400 episodes). That is below the paper's 87.3%, which belongs to a differently built model, and in line with one user's 72.5% for this checkpoint. See [RESULTS](docs/RESULTS.md). |
+| E0: does the checkpoint reproduce published numbers? | Run once, not settled: 66.0% first-frame success over the four original suites (95% 58.5 to 73.3, 400 episodes). That is below the paper's 87.3%, which belongs to a differently built model, and in line with one user's 72.5% for this checkpoint; the interval reaches below 62.5%, the line under which our setup would be suspect. See [RESULTS](docs/RESULTS.md). |
 | E3 (fine-tuning rounds), E4 (planted cheats) | Planned |
 
 ### Findings so far

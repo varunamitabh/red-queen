@@ -419,7 +419,7 @@ DESIGN's description of the checkpoint and its E0 row were corrected with the ap
 
 ## T7: a test suite under one minute (worktree `t7-fast-tests`, branch `rq-t7-fast-tests`, from `rq-t6-e0`) — APPROVED 2026-12-27
 
-**Why.** ENGINEERING §3.2 asks for a suite under a minute. It took 77 to 98 s on 2026-12-27, and the T6 tests add to it, so the branch starts from T6's. It goes back into `rq-t6-e0` after a reviewer PASS and reaches `main` with T6.
+**Why.** ENGINEERING §3.2 asks for a suite under a minute. It took 77 to 98 s on 2026-12-27, and the T6 tests add to it, so the branch starts from T6's. It goes back into `rq-t6-e0` after a reviewer PASS and reaches `main` with T6. (2026-12-28: T7 is paused by the user and T6 is merged without it, so T7 will be merged into `main` on its own.)
 
 - [ ] **7.1 Cut the repeated work.**
   - Measure first (`pytest --durations`), and record where the time goes. The expected cause is one torch import per fake job in the tests that run a job script end to end.

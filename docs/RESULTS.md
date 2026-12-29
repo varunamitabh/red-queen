@@ -10,9 +10,11 @@ A dated record of every run that produced a number, newest first. Each entry say
 
 **Checks.** All 8 jobs and all 8 `check_logs.py` runs passed. 400 and 1200 episodes, none missing, invalid or crashed. First-frame successes counted again from the `.npz` files equal the report's in all 8 logs.
 
+**One trial rule was replaced after its output was seen.** The trial before this run (job 57276604 at `099e7e7`, 160 episodes, `$RQ_OUT/e0/e0_n2`) had to show that each episode began from the stored start state it recorded. As written, that rule failed: 21 of 160 episodes were nearest to another stored state. It compared all joint positions, arm and gripper included, after the first action. A second check on the same logs left out the arm and gripper; how to read it was fixed before its output was seen, and it found the recorded state nearest in 160 of 160. On that basis the trial was passed and this run started. The verdict lines did not change, and the trial's success rates were not read.
+
 **Verdict by the rules fixed before the run (PLAN T6, D-13): rule 3, not settled.** The judged number is arm P's first-frame success averaged over the four suites: **66.00%, 95% interval 58.50 to 73.25** (whole tasks resampled within each suite). It is at least 62.5% and under 77.3%: below the paper, in line with what another user got from this checkpoint. The interval crosses 62.5%, the line under which our setup would be suspect, so this run does not settle the verdict.
 
-First-frame success, %, with 95% Wilson intervals for our suites:
+First-frame success, %. Intervals are 95%: Wilson for a suite, whole tasks resampled for a mean:
 
 | | Replans every | Episodes per suite | Spatial | Object | Goal | Long | Mean |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -25,10 +27,10 @@ First-frame success, %, with 95% Wilson intervals for our suites:
 
 **Description only, no verdict:**
 
-- **Stable success**, our own measure: arm P 65.25% (58.00 to 72.50), arm R 61.42% (55.42 to 67.25). Holding the goal for 10 steps costs about one point.
-- **Replanning.** On the 400 shared starts, arm P alone succeeded in 59 and arm R alone in 41: +4.5 points (-0.2 to +9.5, pairs resampled), exact McNemar p = 0.089. No difference shown.
-- **The four tasks whose starts settle differently from MuJoCo 3.4.0 on**, first-frame, arm P and arm R: Spatial 5, 7/10 and 10/30; LIBERO-10 0, 0/10 and 1/30; LIBERO-10 1, 3/10 and 8/30; LIBERO-10 7, 1/10 and 7/30. The three LIBERO-10 tasks are low, but this run has no older MuJoCo to compare with, so it cannot say why.
-- **Beside E1.** Stable success under our usual replanning is 109/300 on the original LIBERO-10 tasks (36.3%, 31.1 to 41.9) and was 125/663 on E1's perturbed ones (18.9%, 16.1 to 22.0). So this checkpoint fails most LIBERO-10 episodes without any perturbation. The two runs weigh the base tasks differently, so the gap is not a measured effect of the perturbations.
+- **Stable success**, our own measure, mean of the four suites with whole tasks resampled: arm P 65.25% (58.00 to 72.50), arm R 61.42% (55.42 to 67.25). Holding the goal for 10 steps costs about one point.
+- **Replanning**, first-frame success. On the 400 shared starts, arm P alone succeeded in 59 and arm R alone in 41: +4.5 points (-0.2 to +9.5, pairs resampled), exact McNemar p = 0.089. No difference shown.
+- **The four tasks whose starts settle differently from MuJoCo 3.4.0 on**, first-frame, arm P then arm R, 95% Wilson: Spatial 5, 7/10 (40% to 89%) and 10/30 (19% to 51%); LIBERO-10 0, 0/10 (0% to 28%) and 1/30 (1% to 17%); LIBERO-10 1, 3/10 (11% to 60%) and 8/30 (14% to 44%); LIBERO-10 7, 1/10 (2% to 40%) and 7/30 (12% to 41%). Only LIBERO-10 0 is below its suite's rate in both arms by more than its interval; Spatial 5 is in arm R only. This run has no older MuJoCo to compare with, so it cannot say why.
+- **Beside E1.** Stable success under our usual replanning is 109/300 on the original LIBERO-10 tasks (36.3%, 95% Wilson 31.1 to 41.9) and was 125/663 on E1's perturbed ones (18.9%, 16.1 to 22.0). So this checkpoint fails most LIBERO-10 episodes without any perturbation. The two runs weigh the base tasks differently, so the gap is not a measured effect of the perturbations.
 
 **Limits.** 10 episodes per task in the judged arm, so per-task rates are rough. E0 tests our install (the original tasks inside LIBERO-plus), not stock LIBERO.
 

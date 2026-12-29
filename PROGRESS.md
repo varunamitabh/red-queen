@@ -10,18 +10,28 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-28)
 
-- **Resume here:** T0 to T6 are merged into `main`. T5 (lead time) ended 2026-12-27 as **too few to judge**: only 2 of 537 E1 failures have a goal object fall off the table (RESULTS). **T6 (E0) is done**: 6.1 and 6.2 are done, 6.3 is committed (`d32067f`), the 6.4 trial passed, 6.3b is committed and pushed (`1c4c85f`), and **the full E0 run is in: 66.0%, rule 3, not settled (RESULTS); merged into `main` 2026-12-28**. **Nothing is approved to start next: ask the user** (see "Proposed"). **T7 (faster tests) is half-built and paused by the user (2026-12-28): do not resume it until they say so.** Both worktrees can hold uncommitted work: do not remove or reset them. See Next steps.
+- **Resume here: the next step is T8, the first release** (user, 2026-12-28; DESIGN §Phase plan, step 7). It is chosen but **not planned**: draft its steps in PLAN.md and get the user's yes before any build (ENGINEERING §2). What is known about it: Next steps, T8. No subagent or cluster job is running.
+- **Done:** T0 to T6 are merged into `main`. E1 and E2 have results (below). T5 (lead time) ended as **too few to judge**: only 2 of 537 E1 failures have a goal object fall off the table. T6 (E0) scored **66.0% (58.5 to 73.3)**: rule 3, below the paper, in line with a user report for this checkpoint, **not settled** (RESULTS).
+- **Paused: T7 (faster tests)**, half-built. Do not resume it until the user says so, and do not remove or reset `.worktrees/t7-fast-tests`: its work is uncommitted.
 - **E1 in one line (T4, 2026-12-26):** at step 150, inconsistency predicts failure (AUROC 0.622, 0.559 to 0.698, p 0.00095); disagreement and feature drift are inconclusive. As an alarm it is weak (21% of failures caught at 11% false alarms). Action norm also separates outcomes, in the direction not assumed; that is a hypothesis for new data, and it was not tested against inconsistency.
 - **The E1 verdict rule (D-11, PLAN 4.3 and 4.4) is frozen.** Held-out alarm rates on the T1 and T3 logs were seen on 2026-12-24, after the rule was committed (RESULTS 2026-12-24). Do not change it because of any number.
 - **LeRobot facts from the user's source reads (2026-12-24):** `control_freq` is at `LiberoEnv._env.env.control_freq`, default 20; `_env` is created lazily, and the hooks read it after the reset that creates it (reviewer, 4.6); the controller is `OSC_POSE` with relative control.
-- **Pushed:** `main` on 2026-12-27 (user's request), at `319ea3d`; later commits on `main` are **not pushed**. `origin` has the task branches `rq-t6-e0` (at `1c4c85f`), `rq-t5-lead-time` (at `586549e`; its later commits are in `main`), `rq-t4-e1-rerun` (at `af9d617`), `rq-t0-audit` (at `67fb44e`), `rq-t1-hook-check` (at `02fcdb9`), `rq-t2-language` (at `9c4a02e`) and `rq-t3-e2-rerun` (at `830d260`). The user's cluster clone is on `rq-t5-lead-time` at `586549e` since 2026-12-27.
-- Code base: `b287948` on `main` (T6 merged 2026-12-28), 771 tests, 84 to 96 s. The suite took 40 to 50 s on 2026-12-27 and over a minute on a busy laptop, so it is close to the one-minute limit (ENGINEERING §3.2); the hook tests need torch (D-08).
+- **Pushed:** `main` on 2026-12-28 (user's request), with the commit that records this. `origin` also has the finished task branches `rq-t0-audit`, `rq-t1-hook-check`, `rq-t2-language`, `rq-t3-e2-rerun`, `rq-t4-e1-rerun`, `rq-t5-lead-time` and `rq-t6-e0` (at `1c4c85f`; its later commits are in `main`). `rq-t7-fast-tests` is not pushed.
+- **Cluster clone:** on `rq-t6-e0` at `1c4c85f` (user's paste, 2026-12-28). Before new cluster work it should move to `main` or the new task's branch.
+- Code base: `b287948` on `main` (T6 merged 2026-12-28; only docs changed since), 771 tests in 84 to 96 s, over the one-minute limit (ENGINEERING §3.2; T7 is about this). The hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
 - **Cluster:** T1 (2026-12-23) found no effect of the hooks on 100 paired scenarios: 23/100 touched unhooked, 19/100 hooked, difference -4 points (-13 to +5). Stable success is 18/100. All E1 and E2 results before T1 are discarded; both have been rerun (E2 in T3, E1 in T4).
 - **Cluster:** T2 (2026-12-23) found that rewording the instruction costs success on the Language scenarios: stable success 1/60 reworded, 20/60 with the original text (exact McNemar p = 3.8e-06; by base task, p = 0.031).
 - **Cluster:** T3 (2026-12-24), the E2 rerun: the adversary finds failures faster than uniform sampling, lift 1.13x (1.06 to 1.22; 187/200 against 165/200), with 61.5% of its budget on Language against 25.0%. The claim is "it finds the Language weakness", nothing finer.
 
 ## Next steps
+
+**Next:** T8 — the first release (user, 2026-12-28). Not planned, nothing built, no worktree. DESIGN §Phase plan, step 7: a README with E0, E1, E2, the anti-gaming table, limitations and failure videos; done when someone else could reproduce E0 from the README.
+  - **Known gaps:** the README has rows for E0, E1 and E2, but no instructions for running or analysing E0 (`scripts/hpc/e0.sbatch`, `scripts/analyze_e0.py`).
+  - **To find out while planning:** whether any run kept videos. If not, failure videos need a new cluster run, which costs GPU time and needs the user's yes. Whether the README already holds the anti-gaming table and the limitations was not checked.
+  - **To state plainly in it:** E0 is not settled, and one trial rule was replaced after its output was seen; E1's alarm is weak; E2 finds the Language weakness and nothing finer; lead time was too few to judge.
+  - **Not decided:** what "release" includes beyond the README (a tag, a licence check, sharing logs). Ask the user.
+  - The orchestrator may edit the README itself; code and job scripts go through a builder and a reviewer.
 
 **Done:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Branch `rq-t0-audit`, base `119c85d`; worktree removed after the merge. **All six steps PASS and committed (head `67fb44e`).** CLUSTER CHECKs T0/0.4 search-rows (`check04`) and T0/0.5 features (`cc05`) confirmed by the user 2026-12-22. Gate T0 met. **Merged into `main` 2026-12-22** (user's OK; merge `661b135`, reviewer AUDIT PASS, 113 tests). Pushed with `main` 2026-12-23.
 
@@ -60,7 +70,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
     3. Done 2026-12-27 as step 5.6 (`dd7d150`). It was: small leftovers on the branch: the BUILD_LOG's cluster checks still say `MUJOCO_GL=osmesa`, which fails on this cluster (the rerun command tried `egl`, then `disabled`; which one it used was not reported); no test has a touched-only failure in the alarm fit.
   - **Opened by T5, for the user** (not planned, not approved): whether lead time needs another irrecoverable rule (out of reach, toppled), which would have to be fixed before looking at how it scores the alarms; and whether the validity gate should reject scenes where a goal object starts off its table. It passed 1958, which E1 counts as 1 of 538 failures.
 
-**Done:** T6 — E0, does our setup reproduce the published SmolVLA numbers (PLAN T6, D-13), user, 2026-12-27. Worktree `.worktrees/t6-e0`, branch `rq-t6-e0`, from `main`. Steps 6.1 to 6.3b done.
+**Done:** T6 — E0, does our setup reproduce the published SmolVLA numbers (PLAN T6, D-13), user, 2026-12-27. Branch `rq-t6-e0`. All steps and CLUSTER CHECKs done, Gate T6 met.
   - **6.1, first part, read by the user 2026-12-27:** mujoco 3.8.1, robosuite 1.4.1, lerobot 0.7.1, gymnasium 1.4.0, transformers 5.22.2, torch 2.15.0. LeRobot's source at `e581c1d` also says 0.7.1, and gives the step limits the plan expects: 280, 280, 300, 520 (read by the orchestrator in the public repository).
   - **MuJoCo stays at 3.8.1 (user, 2026-12-27).** Some stored start states settle differently from 3.4.0 on (LeRobot issue 4390, user reports): Spatial task 5 and LIBERO-10 tasks 0, 1 and 7. One SmolVLA fine-tune fell from 80% to 28% on Spatial task 5. 6.3 lists the four separately; they stay in the judged mean. E1 and E2 presumably ran on 3.8.1 too (not checked).
   - **6.1, second part, read by the user 2026-12-27:** the checkpoint's hash is `71d9563c8295284acba8fc2d5c19de000d6fe9ba58a406832af7ef3d221ed52f`, equal to the public one (snapshot `6721902bc4d61e50a3bfdb11dfb4cb626f05d102`); 10 original start-state files on disk for each of the four suites. The original task files (BDDL) were not listed.
@@ -86,14 +96,14 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
     - P against R on 400 shared starts: 59 against 41 discordant, +4.5 points (-0.2 to +9.5), exact McNemar p 0.089: no difference shown.
     - Checks that hold: check_logs exit 0 for all 8; 400 and 1200 episodes, 0 invalid, 0 crashed; counts from the .npz equal the report's in all 8; B200 throughout.
     - Confirmed from the user's pastes: 8 `job OK:` lines, every job at `1c4c85f` with no changed tracked files, model hash and import path right. 12.0 GPU-hours, longest job 3.6 h. The job files are named `slurm-e0_run-57365482_<i>.out`.
-  - **Merged into `main` 2026-12-28** (user's OK: "Merge, no push"; fast-forward to `b287948`, 771 tests). Audit 1 FAIL on two statements in the orchestrator's E0 entry (a replaced trial rule not disclosed; three tasks called low when one is), no fault in the merge or code; corrected, audit 2 PASS. **Not pushed.** The worktree `.worktrees/t6-e0` is still there, clean, and can be removed. T7's branch was cut from `rq-t6-e0` at `099e7e7`; when it resumes, bring `main` into it first. It then merges into `main` on its own.
+  - **Merged into `main` 2026-12-28** (user's OK: "Merge, no push"; fast-forward to `b287948`, 771 tests). Audit 1 FAIL on two statements in the orchestrator's E0 entry (a replaced trial rule not disclosed; three tasks called low when one is), no fault in the merge or code; corrected, audit 2 PASS. Pushed with `main` 2026-12-28. The worktree `.worktrees/t6-e0` is clean and merged: remove it at the start of the next session (`git worktree remove`, no force). T7's branch was cut from `rq-t6-e0` at `099e7e7`; when it resumes, bring `main` into it first. It then merges into `main` on its own.
   - **For E1 and E2:** whether the moved start states changed any result is unknown. Which base tasks are LIBERO-10 numbers 0, 1 and 7 is still to be named from stock LIBERO's task order. No caveat has been added to their RESULTS entries.
 
-**Paused by the user 2026-12-28, until they say to start again:** T7 — a test suite under one minute (PLAN T7), approved by the user 2026-12-27. Worktree `.worktrees/t7-fast-tests`, branch `rq-t7-fast-tests`, cut from `rq-t6-e0` at `099e7e7`; it goes back into `rq-t6-e0` after a reviewer PASS. Step 7.1 is half-built and **uncommitted**. Its builder stopped on 2026-12-28 with a HANDOFF section in `dev/t7-fast-tests/BUILD_LOG.md`; no builder is running. Resume with a fresh builder from that section.
+**Paused by the user 2026-12-28, until they say to start again:** T7 — a test suite under one minute (PLAN T7), approved by the user 2026-12-27. Worktree `.worktrees/t7-fast-tests`, branch `rq-t7-fast-tests`, cut from `rq-t6-e0` at `099e7e7`; T6 was merged without it, so it now merges into `main` on its own, after a reviewer PASS and with `main` brought in first. Step 7.1 is half-built and **uncommitted**. Its builder stopped on 2026-12-28 with a HANDOFF section in `dev/t7-fast-tests/BUILD_LOG.md`; no builder is running. Resume with a fresh builder from that section.
   - **No speed-up is shown yet, and the under-60 s goal is not met.** The one finished pair, on a busy laptop: 141.9 s at the base, 154.7 s with the change (load 8 to 11). The builder's estimate of 11 s saved is not measured. 663 tests pass; no test id was removed and 5 were added; 22 script mutants behave the same on base and change (builder's report, not reviewed).
   - **Next, once the user says so** (a timing try on 2026-12-28 was stopped; it gave nothing to use)**:** time base against change on a quiet laptop, before any more edits. If the change saves nothing, drop it. The builder thinks under 60 s is unlikely without a new package, since the torch imports remain. If so, the user decides: accept a slower suite, or allow a package such as `pytest-xdist` (needs a DECISIONS entry).
 
-**Proposed, waiting for the user's yes** (none started; item 4 was T5, item 6 is T6):
+**Proposed, waiting for the user's yes** (items 1, 4 and 6 became T7, T5 and T6; 2, 3, 5 and 7 are not started):
 
 1. **Speed up the test suite.** **Approved 2026-12-27 as T7.** It is over the one-minute limit (77 to 98 s). The slowest tests run a job script end to end, mostly importing torch once per fake job.
 2. **Two test gaps left by the 4.3 review** (the code is right today): no `main()` case has 596 valid episodes plus invalid ones, which must give "pipeline check"; and no test tells "touched the goal once" from stable success in `analyze_monitor.py`, because its test logs use a hold of 1.
@@ -101,6 +111,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 4. **An irrecoverable-failure rule and recovery time**, needed for the lead time D-10 asks for. Today, extra steps spent recovering are counted in the elapsed time but not labelled, and "stalled" looks at commanded motion only. It needs object positions mapped to columns of the logged state. **Approved 2026-12-26 as T5; run 2026-12-27, too few drops to judge.**
 5. **AUPRC for E1.** DESIGN lists it beside AUROC, and the RESULTS entry has none. First check whether the saved `e1_full` analysis output holds it (on the cluster; the user has to look).
 6. **E0: reproduce the published SmolVLA numbers** (DESIGN, E0). It needs its own cluster run on the four standard suites; the E1 rollouts cannot stand in for it. **Approved 2026-12-27 as T6; done 2026-12-28.**
+7. **The other two open pieces of DESIGN's phase plan:** the failure map and phase taxonomy (step 6), and the feature probe with a task-level split (step 5). The user chose the first release ahead of both, 2026-12-28.
 
 ## Open questions for the user
 
@@ -158,6 +169,9 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | 2026-12-27 | T5: fix the two leftovers, audit, merge into `main` only on PASS, no push. Done. |
 | 2026-12-27 | T6 (E0) approved as drafted: our checkpoint only, 30 start states in the second arm, the verdict lines of D-13. |
 | 2026-12-28 | E0: a crashed episode in either arm means no verdict (D-13); 6.3 gets a third try; 6.3b (GPU types) approved. |
+| 2026-12-28 | T7 paused until the user says to start again. |
+| 2026-12-28 | T6 merged into `main` after an audit PASS. |
+| 2026-12-28 | The first release is the next step (T8), ahead of the failure map and the feature probe; `main` pushed. |
 | 2026-12-24 | T4 approved: 663 scenarios, defective ids 1401 and 1292 left out of E1. |
 
 ## Step log

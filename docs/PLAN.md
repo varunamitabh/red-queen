@@ -429,6 +429,15 @@ DESIGN's description of the checkpoint and its E0 row were corrected with the ap
   - Checkpoint: the same tests by name pass before and after; the full suite takes under 60 s in three runs in a row, times recorded; the mutants earlier BUILD_LOGs name for every changed test are still caught; §11.6 lint.
   - Result impact: none.
 
+## T9: draft a LeRobot PR for its LIBERO-plus MuJoCo version (worktree `t9-mujoco-pin`, branch `rq-t9-mujoco-pin`) — APPROVED 2026-12-29
+
+**Why.** From MuJoCo 3.4.0 some stored LIBERO start states settle differently (LeRobot issue 4390). Plain LIBERO is fixed (`hf-libero` 0.1.6 requires a version below 3.4). At LeRobot `bba596a` the LIBERO-plus image still pins 3.7.0 and the LIBERO-plus guide names no version (read 2026-12-29). LIBERO-plus uses the same stored states.
+
+- [ ] **9.1 Draft, post nothing.** Files under `dev/t9-mujoco-pin/`: the patch (image pinned to 3.3.1, as the plain LIBERO image; the guide's install command), a no-policy settle check, the PR text. No Red Queen code changes.
+- [ ] **9.2 CLUSTER CHECK (user, CPU).** The settle check under 3.3.1, 3.3.7, 3.7.0 and 3.8.1. Its pass rule is fixed before the run.
+
+Posting anything on GitHub needs the user's explicit yes, after 9.2. Result impact: none on our numbers.
+
 ## Next tasks (to be planned after T0 and the open questions)
 
 Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). Two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit). `docs/IMPLEMENTATION.md` ("Tests") and a comment in `tests/test_t1_hook_check.py` still call "unhooked success means the predicate fired" unverified; T1/1.3 run A closed it (T1 merge audit). Cleaning leaves a stray "moved" at the end of 187 LIBERO-Goal Objects Layout instructions (for example id 1913), and the test regex misses it; no LIBERO-10 name is affected (T2 research).

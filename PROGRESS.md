@@ -33,7 +33,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
   - **Not decided:** what "release" includes beyond the README (a tag, a licence check, sharing logs). Ask the user.
   - The orchestrator may edit the README itself; code and job scripts go through a builder and a reviewer.
 
-**In progress:** T9 — draft a LeRobot PR for its LIBERO-plus MuJoCo version (PLAN T9), user, 2026-12-29: "post nothing". Worktree `.worktrees/t9-mujoco-pin`. T8 stays the next step of the project itself.
+**In progress:** T9 — draft a LeRobot PR for its LIBERO-plus MuJoCo version (PLAN T9), user, 2026-12-29: "post nothing". Worktree `.worktrees/t9-mujoco-pin`. 9.1 is done (`338cf5f`, not pushed); **next: the user runs CLUSTER CHECK T9/9.2** (`dev/t9-mujoco-pin/BUILD_LOG.md` there). Nothing is posted. T8 stays the next step of the project itself.
 
 **Found 2026-12-29, not measured, to settle before T8:** the "Robot Initial States" scenarios probably did not start in their perturbed arm pose. LIBERO-plus sets the pose in `reset()`, then loading the stored state overwrites the arm (LIBERO-plus issue 82, open fix 83; LeRobot's `libero.py` does the same, read at `e581c1d`). The family is 208 of E1's 663 scenarios and part of E2's pool. A read-only check of row 0 of the logged states is possible, but row 0 is after the first action. Also: all our runs used LeRobot's default 360 px images, the checkpoint declares 256 (LeRobot issue 5185; its two tests disagree on whether it matters).
 

@@ -406,7 +406,7 @@ An interval that resamples whole tasks is printed beside the number. If it cross
 
 - [x] **6.4 CLUSTER CHECK (user, GPU).** Done 2026-12-28: trial passed (its nearest-state rule was replaced, PROGRESS), full run 66.0%, rule 3, not settled (RESULTS). First a trial, 2 episodes per task in both arms (160 episodes), to check that the original tasks load with clean instructions, that start states 0 and 1 are used and differ, that the step limits hold, and the time per episode. Its success rates are not read as a result. Then the full run, judged by the rules above.
 
-**Gate T6:** 6.2 and 6.3 have a reviewer PASS; 6.1 and 6.4 are answered, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-28; the merge waits for the user.**
+**Gate T6:** 6.2 and 6.3 have a reviewer PASS; 6.1 and 6.4 are answered, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-28; merged into `main` the same day.**
 
 **Decided with the approval** (user, 2026-12-27: the recommended choice in both; D-13):
 
@@ -419,7 +419,7 @@ DESIGN's description of the checkpoint and its E0 row were corrected with the ap
 
 ## T7: a test suite under one minute (worktree `t7-fast-tests`, branch `rq-t7-fast-tests`, from `rq-t6-e0`) — APPROVED 2026-12-27
 
-**Why.** ENGINEERING §3.2 asks for a suite under a minute. It took 77 to 98 s on 2026-12-27, and the T6 tests add to it, so the branch starts from T6's. It goes back into `rq-t6-e0` after a reviewer PASS and reaches `main` with T6. (2026-12-28: T7 is paused by the user and T6 is merged without it, so T7 will be merged into `main` on its own.)
+**Why.** ENGINEERING §3.2 asks for a suite under a minute. It took 77 to 98 s on 2026-12-27, and the T6 tests add to it, so the branch starts from T6's. It goes back into `rq-t6-e0` after a reviewer PASS after which it was to reach `main` with T6. T6 was merged without it on 2026-12-28, with T7 paused by the user, so T7 goes into `main` on its own.
 
 - [ ] **7.1 Cut the repeated work.**
   - Measure first (`pytest --durations`), and record where the time goes. The expected cause is one torch import per fake job in the tests that run a job script end to end.

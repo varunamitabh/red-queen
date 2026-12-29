@@ -11,6 +11,7 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 **D-01 — Orchestrated build loop** (2026-12-22, user)
 
 - **Decision:** one orchestrator session plus disposable `feature-builder` and `reviewer` subagents. One step at a time per task; up to 3 tasks in parallel. Reviewer PASS before every checkpoint commit.
+- **Amended 2026-12-27 (user):** at most three subagents at once, two building and one reviewing. The two builders may split one step on disjoint files. This replaces the limit of 3 builders.
 - **Alternatives:** a single session that edits and self-reviews.
 - **Why:** the project's past defects ran without errors and only showed up as wrong numbers (RESULTS 2026-12-01, 2026-12-02). An independent reviewer with a fixed checklist catches them before they cost cluster time.
 - **Affects:** every change.
@@ -113,7 +114,8 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Decision:** E0 runs our checkpoint, `HuggingFaceVLA/smolvla_libero`, on the 40 original LIBERO tasks inside the installed LIBERO-plus. The judged number is first-frame success when replanning after every action, start states 0 to 9 of each task (400 episodes), averaged over the four suites with equal weight. 77.3% or more is in line with the paper; 62.5% or more is below the paper but in line with one user's report for this checkpoint; below that our setup is suspect. A second arm uses our own protocol (replanning every 10 actions, start states 0 to 29, 1200 episodes) and is description only. Full rules: PLAN T6.
 - **Alternatives:** also run `lerobot/smolvla_libero`, which is closer to the paper's model (a download and up to 20 more GPU-hours); DESIGN's 3 seeds, which would repeat the same 10 start states; stock LIBERO in its own environment (tests another setup than the one E1 and E2 used).
 - **Why:** the paper's 87.3% belongs to a differently built model, so missing it would not by itself show a fault in our setup. The second line separates "this checkpoint is weaker" from "our setup is broken".
+- **A crashed episode means no verdict** (user, 2026-12-28, before any E0 data was seen): it counts as a missing episode under rule 1, in either arm, until that job is rerun. A crash is a fault in the run, not a failure of the policy, and counting it as one would pull the score down. Episodes that ran to their end but are invalid for another reason still count in the judged mean.
 - **MuJoCo stays at 3.8.1** (user, 2026-12-27): E0 is meant to test the setup we have. From 3.4.0 some stored start states settle differently (Spatial task 5; LIBERO-10 tasks 0, 1 and 7). Those four are listed separately and stay in the judged mean; losing all of Spatial task 5 would lower it by at most 2.5 points. The alternative, a version below 3.4 in a separate environment, would no longer test our setup.
 - **Limits:** the second line rests on one user's run of 100 trials per suite. E0 tests our install, not stock LIBERO.
 - **Affects:** what E0 reports. No earlier number changes.
-- **Implemented in:** not yet (T6).
+- **Implemented in:** the launcher, `scripts/hpc/run_eval.py --original-tasks`, `redqueen/originals.py` and `scripts/hpc/e0.sbatch` (T6/6.2, branch `rq-t6-e0`); the analysis, `scripts/analyze_e0.py` (T6/6.3, same branch).

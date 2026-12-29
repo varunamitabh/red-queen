@@ -372,7 +372,7 @@ Fixes the defects found in the 2026-12-22 audit that need no decision from the u
 
 **The verdict, fixed now.** The number judged is arm P's first-frame success, averaged over the four suites with equal weight. The first rule that applies decides:
 
-1. **An episode is missing, or a check of 6.4 fails:** no verdict.
+1. **An episode is missing or crashed, or a check of 6.4 fails:** no verdict. (Crashes added 2026-12-28 by the user, before any E0 data; D-13.)
 2. **77.3% or more** (at most 10 points under the paper, DESIGN's line): our setup is in line with the paper.
 3. **62.5% or more** (at most 10 points under the user report for our checkpoint): below the paper, in line with what another user got from this checkpoint. That is no evidence of a fault in our setup, and it does not prove there is none.
 4. **Below 62.5%:** our setup is suspect. Nothing new is run on it until the cause is found, and the E1 and E2 entries get a caveat.
@@ -381,7 +381,7 @@ An interval that resamples whole tasks is printed beside the number. If it cross
 
 - [x] **6.1 Read the installed versions (user, no GPU).** Done 2026-12-27: MuJoCo 3.8.1, robosuite 1.4.1, LeRobot 0.7.1; step limits 280, 280, 300, 520, read in LeRobot's source at `e581c1d`; the checkpoint's hash equals the public one (`71d9563c...`, snapshot `6721902`); 10 original start-state files on disk per suite. The original task files (BDDL) and the checkpoint's config on disk were not listed; 6.2 stops on a missing file. **MuJoCo stays at 3.8.1 (user, 2026-12-27).**
 
-- [ ] **6.2 Run the original tasks through the existing launcher.**
+- [x] **6.2 Run the original tasks through the existing launcher.** Done 2026-12-27 (`099e7e7`).
   - `run_eval.py --original-tasks` registers a suite's 10 original tasks, in stock LIBERO's order, in place of its variants, for that process only. New `scripts/hpc/e0.sbatch` runs one arm and one suite per array task and refuses an existing directory (I7).
   - Every row records `original_tasks`, the start-state number and the replanning interval. Task 0 of the originals and variant 0 are different scenarios with the same `(suite, index)`, so every script that looks up variants must refuse such rows (I5, P7); `summarize_rollouts.py` would mislabel them today.
   - Files: `run_eval.py`, the hooks and recorder only for the new fields, `check_logs.py`, `e0.sbatch`, the scripts that must refuse, tests, IMPLEMENTATION, RESULTS.
@@ -389,18 +389,24 @@ An interval that resamples whole tasks is printed beside the number. If it cross
   - Result impact: BREAKS LOG FORMAT (new fields). No earlier number changes meaning.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **6.3 The analysis.** New `scripts/analyze_e0.py`.
+- [x] **6.3 The analysis.** New `scripts/analyze_e0.py`. Done 2026-12-28 (`d32067f`).
   - Per arm and suite: first-frame and stable success with Wilson intervals, beside the table above; the equal-weight mean with its task-resampled interval; the verdict; per-task rates.
   - The four tasks whose start states settle differently from MuJoCo 3.4.0 on (Spatial 5, LIBERO-10 0, 1 and 7) are also listed separately. They stay in the judged mean.
   - Arm P against arm R on the 400 shared starts: difference and exact McNemar.
-  - Invalid episodes are counted with reasons. Published numbers drop none, so if there are any the mean is also given with them included, and the verdict uses that one.
+  - Invalid episodes are counted with reasons. Published numbers drop none, so if there are any the mean is also given with them included, and the verdict uses that one. A crashed episode is different: it stops the verdict (rule 1).
   - Tests: each verdict line at, just above and just below it; a missing episode and a repeated start state stop the verdict; first-frame and stable success kept apart; equal weights with unequal suites; pairs matched by (suite, task, start state), never by position.
   - Result impact: a new quantity.
   - Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **6.4 CLUSTER CHECK (user, GPU).** First a trial, 2 episodes per task in both arms (160 episodes), to check that the original tasks load with clean instructions, that start states 0 and 1 are used and differ, that the step limits hold, and the time per episode. Its success rates are not read as a result. Then the full run, judged by the rules above.
+- [x] **6.3b Name the GPUs (approved by the user 2026-12-28).** Done 2026-12-28 (`1c4c85f`). After 6.3, since it changes the same script.
+  - `analyze_e0.py` prints the GPU type per arm and suite, from the `gpu` field every row already has, and warns if the run used more than one type, naming which arm and suite ran on which. A row with no GPU recorded is flagged, never taken as a match.
+  - A warning only: the verdict and its rules do not change.
+  - Tests: one type; two types across jobs; two types within one job; a missing or empty value; the verdict is the same with and without the warning.
+  - Result impact: none. Checkpoint: the suite passes; §11.6 lint.
 
-**Gate T6:** 6.2 and 6.3 have a reviewer PASS; 6.1 and 6.4 are answered, with the result in RESULTS.md. Then the user decides on the merge.
+- [x] **6.4 CLUSTER CHECK (user, GPU).** Done 2026-12-28: trial passed (its nearest-state rule was replaced, PROGRESS), full run 66.0%, rule 3, not settled (RESULTS). First a trial, 2 episodes per task in both arms (160 episodes), to check that the original tasks load with clean instructions, that start states 0 and 1 are used and differ, that the step limits hold, and the time per episode. Its success rates are not read as a result. Then the full run, judged by the rules above.
+
+**Gate T6:** 6.2 and 6.3 have a reviewer PASS; 6.1 and 6.4 are answered, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-28; the merge waits for the user.**
 
 **Decided with the approval** (user, 2026-12-27: the recommended choice in both; D-13):
 
@@ -410,6 +416,18 @@ An interval that resamples whole tasks is printed beside the number. If it cross
 DESIGN's description of the checkpoint and its E0 row were corrected with the approval.
 
 **Not in T6.** Stock LIBERO in its own environment, and an arm without our hooks: both are the first diagnostics if rule 4 applies. LIBERO-90; the other checkpoint; any perturbed task; any change to the oracle, the validity gate, the splits or the exam.
+
+## T7: a test suite under one minute (worktree `t7-fast-tests`, branch `rq-t7-fast-tests`, from `rq-t6-e0`) — APPROVED 2026-12-27
+
+**Why.** ENGINEERING §3.2 asks for a suite under a minute. It took 77 to 98 s on 2026-12-27, and the T6 tests add to it, so the branch starts from T6's. It goes back into `rq-t6-e0` after a reviewer PASS and reaches `main` with T6.
+
+- [ ] **7.1 Cut the repeated work.**
+  - Measure first (`pytest --durations`), and record where the time goes. The expected cause is one torch import per fake job in the tests that run a job script end to end.
+  - Remove the repeated cost: for example share one job run between tests that only read its output, or stop importing torch where the test does not need it. A test that needs a separate process keeps it.
+  - No test is deleted, skipped, marked slow or loosened, and none stops running the code it runs today. No new dependency.
+  - Change production code only if a lazy import is the plain fix and behaviour stays the same.
+  - Checkpoint: the same tests by name pass before and after; the full suite takes under 60 s in three runs in a row, times recorded; the mutants earlier BUILD_LOGs name for every changed test are still caught; §11.6 lint.
+  - Result impact: none.
 
 ## Next tasks (to be planned after T0 and the open questions)
 
@@ -439,4 +457,6 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-27 v0.18: T5 done and merged.
 - 2026-12-27 v0.19: T6 (E0) proposed.
 - 2026-12-27 v0.20: T6 approved; 6.1 partly done.
+- 2026-12-28 v0.23: a crashed episode means no verdict (rule 1); 6.3b (GPU types) added.
+- 2026-12-27 v0.22: 6.2 done; T7 (faster tests) approved and planned.
 - 2026-12-27 v0.21: 6.1 done, MuJoCo stays at 3.8.1; 6.3 lists the four affected tasks separately.

@@ -518,3 +518,19 @@ as they were. None of it has run on the cluster. UNVERIFIED: that a crash in `en
 Checked locally: `bash -n` on the full-run block's four shell parts (placeholders filled in); the crash wording against
 the real `EpisodeRecorder` and `check_logs.py` (replanning fault with n_action_steps 1 after 0 and 5 steps, and with
 10 after 0 and 10 steps; none after 5 or 11).
+
+## Merge of main into rq-t6-e0 (2026-12-28; HEAD 1c4c85f, main 0bdd97c, merge base 319ea3d)
+
+Merged: `git merge --no-commit --no-ff main`. From main: CLAUDE.md, PROGRESS.md, DECISIONS, ENGINEERING, PLAN and
+RESULTS. The only conflict was `docs/RESULTS.md`.
+
+Resolution (by script): main's one new entry (E0, 66.0%), then this branch's two ("E0 can be judged", "the original
+tasks can be run"), then the shared entries from the two T5 ones on, in their order. "The original tasks" moved
+above the T5 lead-time entry, so that the branch's own line order is the one thing not preserved. Line multiset
+against both parents minus the base: 0 missing, 0 extra (422 lines); 28 entries, none repeated; no markers.
+
+Updated after the E0 cluster checks: two statements and the test count in IMPLEMENTATION, one docstring line in
+`tests/test_t6_originals.py` (comment only). Trial job 57276604 at 099e7e7, full run job 57365482 at 1c4c85f.
+A real crash did not happen, so what a crash does on the real stack stays unverified.
+
+Checks: import from the worktree; full suite 771 passed; ruff gate and `py_compile` clean on the changed test file.

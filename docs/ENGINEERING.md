@@ -39,7 +39,7 @@ Companion files:
 
 ## 2. Workflow: plan, review, approve, execute
 
-Work on one main task at a time per builder, split into small sequential steps.
+Work on one main task at a time per builder, split into small sequential steps (two builders may share one step, §11.2).
 
 **2.1 Plan (written before any code).** Each step in PLAN.md states:
 
@@ -251,7 +251,7 @@ State lives in `PROGRESS.md` and each task's `dev/<task>/BUILD_LOG.md`, never in
 
 ### 11.2 Step loop
 
-1. **One numbered step at a time per task; never batch two steps into one builder run.** Different tasks may run in parallel: **at most 3 builders at once**, each in its own worktree, on tasks that touch disjoint files. If two tasks must touch the same file, they run one after the other. Only steps PROGRESS.md lists as approved may run.
+1. **One numbered step at a time per task; never batch two steps into one builder run.** **At most 3 subagents at once: two builders and one reviewer** (D-01). The two builders either split one step, in the same worktree and on disjoint files named in each brief, or work on different tasks, each in its own worktree and on disjoint files. When two builders split a step, the reviewer gets the combined diff, once both have returned `DONE`. If two tasks must touch the same file, they run one after the other. Only steps PROGRESS.md lists as approved may run.
 2. **Spawn `feature-builder`** with: the task id; the absolute worktree path; the base commit (the worktree's `HEAD` when the step starts, unchanged across FAIL retries); the exact step text; the DESIGN, IMPLEMENTATION and PLAN sections it must meet.
 3. **When the builder returns `DONE`**, spawn `reviewer` with the same worktree, base, step text and sections. `NEEDS_USER` and `BLOCKED` go to the user before anything else.
 4. **If the reviewer returns `FAIL`,** spawn a fresh builder with the exact `BLOCKERS`, then a fresh reviewer. After a second `FAIL` on the same step, stop and ask the user; continue only on their explicit yes, and record it in PROGRESS. If it returns `INCOMPLETE`, spawn a fresh reviewer for the part that is left.

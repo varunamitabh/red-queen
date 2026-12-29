@@ -2,11 +2,49 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-28: E0, the unperturbed tasks: 66.0%, below the paper and in line with a user report for this checkpoint, not settled
+
+**Run.** CLUSTER CHECK T6/6.4, `scripts/hpc/e0.sbatch` at `1c4c85f` (branch `rq-t6-e0`, not merged into `main` when this was written), job 57365482, 8 array tasks on NVIDIA B200, 12.0 GPU-hours. Logs `$RQ_OUT/e0/e0`, report `$RQ_OUT/e0/analyze_e0.txt`. LeRobot `e581c1d`, LIBERO-plus `4976dc3`, MuJoCo 3.8.1 (read 2026-12-27), no tracked file changed. Checkpoint `HuggingFaceVLA/smolvla_libero`, sha256 `71d9563c...`.
+
+**Protocol.** The 40 original LIBERO tasks inside LIBERO-plus, clean instructions, hooks on, K=4, seed 1000, stable success held for 10 steps. Arm P replans after every action, start states 0 to 9 of each task. Arm R replans every 10 actions, our usual setting, start states 0 to 29.
+
+**Checks.** All 8 jobs and all 8 `check_logs.py` runs passed. 400 and 1200 episodes, none missing, invalid or crashed. First-frame successes counted again from the `.npz` files equal the report's in all 8 logs.
+
+**Verdict by the rules fixed before the run (PLAN T6, D-13): rule 3, not settled.** The judged number is arm P's first-frame success averaged over the four suites: **66.00%, 95% interval 58.50 to 73.25** (whole tasks resampled within each suite). It is at least 62.5% and under 77.3%: below the paper, in line with what another user got from this checkpoint. The interval crosses 62.5%, the line under which our setup would be suspect, so this run does not settle the verdict.
+
+First-frame success, %, with 95% Wilson intervals for our suites:
+
+| | Replans every | Episodes per suite | Spatial | Object | Goal | Long | Mean |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SmolVLA paper (its own, differently built model) | 1 | 100 | 90 | 96 | 92 | 71 | 87.3 |
+| User report, LeRobot issue 2354 (our checkpoint) | 1 | 100 | 73 | 91 | 83 | 43 | 72.5 |
+| **Arm P (judged)** | 1 | 100 | 68 (58.3 to 76.3) | 88 (80.2 to 93.0) | 74 (64.6 to 81.6) | 34 (25.5 to 43.7) | **66.0** |
+| Arm R (description) | 10 | 300 | 57.0 (51.3 to 62.5) | 86.7 (82.4 to 90.1) | 68.7 (63.2 to 73.7) | 37.7 (32.4 to 43.3) | 62.5 (56.5 to 68.3) |
+
+**Reading.** This is no evidence of a fault in our setup, and it does not prove there is none. Arm P is 3 to 9 points under the user report in every suite; none reaches the 20 points that would call for a closer look. The 62.5% line rests on that one report, so it is weak.
+
+**Description only, no verdict:**
+
+- **Stable success**, our own measure: arm P 65.25% (58.00 to 72.50), arm R 61.42% (55.42 to 67.25). Holding the goal for 10 steps costs about one point.
+- **Replanning.** On the 400 shared starts, arm P alone succeeded in 59 and arm R alone in 41: +4.5 points (-0.2 to +9.5, pairs resampled), exact McNemar p = 0.089. No difference shown.
+- **The four tasks whose starts settle differently from MuJoCo 3.4.0 on**, first-frame, arm P and arm R: Spatial 5, 7/10 and 10/30; LIBERO-10 0, 0/10 and 1/30; LIBERO-10 1, 3/10 and 8/30; LIBERO-10 7, 1/10 and 7/30. The three LIBERO-10 tasks are low, but this run has no older MuJoCo to compare with, so it cannot say why.
+- **Beside E1.** Stable success under our usual replanning is 109/300 on the original LIBERO-10 tasks (36.3%, 31.1 to 41.9) and was 125/663 on E1's perturbed ones (18.9%, 16.1 to 22.0). So this checkpoint fails most LIBERO-10 episodes without any perturbation. The two runs weigh the base tasks differently, so the gap is not a measured effect of the perturbations.
+
+**Limits.** 10 episodes per task in the judged arm, so per-task rates are rough. E0 tests our install (the original tasks inside LIBERO-plus), not stock LIBERO.
+
+**What changed because of it.** Nothing in the code, and no earlier number. Rule 4 does not apply, so E1 and E2 get no caveat from E0.
+
 ## 2026-12-28: Code change: E0 can be judged (no run yet)
 
 `scripts/analyze_e0.py` (T6/6.3) applies the rules fixed before the run (PLAN T6, D-13): no verdict if an episode is missing or crashed, in either arm, or a row ran another protocol (a crash is a fault in the run, so that job is rerun; D-13); otherwise arm P's first-frame success, averaged over the four suites with equal weight and the other invalid episodes included, against 77.3% and 62.5%. It also prints an interval that resamples whole tasks within each suite, and arm P against arm R on the 400 shared starts.
 
 These are new quantities. No earlier number changes meaning. **Nothing has been measured:** the script has only run on hand-made rows. The run is CLUSTER CHECK T6/6.4.
+
+## 2026-12-27: Code change: the original tasks can be run, for E0 (no run yet)
+
+!! BREAKS LOG FORMAT: every hooked `run_eval.py` and `search.py` row gains `original_tasks`, and `run_eval.py` rows also gain `n_action_steps` when `--policy.n_action_steps=` is given (search rows already had it). `init_state_id` is now the stored start state the reset used (LeRobot's counter before the reset, modulo the number of states) instead of the counter afterwards minus 1. Every earlier run used one episode per task, where both are 0. Older rows stay readable: a row without `original_tasks` is a variant. No earlier number changes meaning.
+
+`run_eval.py --original-tasks` registers a suite's 10 original LIBERO tasks, in stock order, in place of its variants, and the new `scripts/hpc/e0.sbatch` runs E0's two arms with it (PLAN T6, D-13). `check_logs.py` fails an original-tasks log unless every task ran from each start state 0 to n-1 once, under its own name, with a policy call every `n_action_steps` steps. Every script that looks rows up as variants now refuses original-tasks rows, because original task i and variant i of a suite share `(suite, index)`. **Nothing has been run:** that the real LIBERO-plus and LeRobot take the registration is CLUSTER CHECK T6/6.4.
 
 ## 2026-12-27: T5, lead time on the E1 run: too few to judge, 2 of 537 failures are drops off the table
 
@@ -32,12 +70,6 @@ These are new quantities. No earlier number changes meaning. **Nothing has been 
 In the successes, recoveries took 0.6% of all steps to success. The script does not say why an object came down, so a recovery is not proof of a dropped grasp.
 
 **Limits.** One rollout per scenario. The 10 cm line was fixed before any object position was read, but after the E1 alarm results were known. Leaving out 1958 was decided later, after its object positions had been read, and it lowers the count: 1958 meets the rule at step 0 (0.398 m, against a line at 0.80 m). With it kept, the count would be 3 of 538, 0.6% (0.2% to 1.6%), still too few to judge.
-
-## 2026-12-27: Code change: the original tasks can be run, for E0 (no run yet)
-
-!! BREAKS LOG FORMAT: every hooked `run_eval.py` and `search.py` row gains `original_tasks`, and `run_eval.py` rows also gain `n_action_steps` when `--policy.n_action_steps=` is given (search rows already had it). `init_state_id` is now the stored start state the reset used (LeRobot's counter before the reset, modulo the number of states) instead of the counter afterwards minus 1. Every earlier run used one episode per task, where both are 0. Older rows stay readable: a row without `original_tasks` is a variant. No earlier number changes meaning.
-
-`run_eval.py --original-tasks` registers a suite's 10 original LIBERO tasks, in stock order, in place of its variants, and the new `scripts/hpc/e0.sbatch` runs E0's two arms with it (PLAN T6, D-13). `check_logs.py` fails an original-tasks log unless every task ran from each start state 0 to n-1 once, under its own name, with a policy call every `n_action_steps` steps. Every script that looks rows up as variants now refuses original-tasks rows, because original task i and variant i of a suite share `(suite, index)`. **Nothing has been run:** that the real LIBERO-plus and LeRobot take the registration is CLUSTER CHECK T6/6.4.
 
 ## 2026-12-27: Code change: lead time and recovery time can be computed (no run yet)
 

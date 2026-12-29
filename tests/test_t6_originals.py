@@ -12,7 +12,8 @@ What the fakes claim about the real stack, and where it comes from (public sourc
                instruction = task.language; the start-state counter (see _fake_libero_env in test_core);
                lerobot_eval.py calls env.reset once per episode.
   policy       `_make_policy` (test_t0_hooks_policy). That the action queue asks the policy again every
-               n_action_steps steps, from step 0 of each episode, is UNVERIFIED (CLUSTER CHECK T6/6.4).
+               n_action_steps steps, from step 0 of each episode, was checked on the cluster (CLUSTER CHECK
+               T6/6.4, 2026-12-28: n_action_steps 1 and 10, check_logs.py passed).
   order        stock LIBERO (master), libero_suite_task_map.py.
 """
 from __future__ import annotations

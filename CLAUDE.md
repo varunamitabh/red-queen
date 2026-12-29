@@ -4,8 +4,8 @@ Before starting any feature, fix or experiment change, read and follow [docs/ENG
 
 Work follows the orchestrator loop in ENGINEERING §11:
 
-1. one step at a time per task, at most 3 tasks in parallel, each in its own worktree under `.worktrees/`;
-2. each step is built by the `feature-builder` agent;
+1. one step at a time per task, each task in its own worktree under `.worktrees/`; at most 3 subagents at once, two building and one reviewing;
+2. each step is built by one `feature-builder` agent, or by two on disjoint files;
 3. the `reviewer` agent passes it;
 4. the orchestrator commits a checkpoint and updates PROGRESS.md.
 

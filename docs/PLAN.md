@@ -404,9 +404,9 @@ An interval that resamples whole tasks is printed beside the number. If it cross
   - Tests: one type; two types across jobs; two types within one job; a missing or empty value; the verdict is the same with and without the warning.
   - Result impact: none. Checkpoint: the suite passes; §11.6 lint.
 
-- [ ] **6.4 CLUSTER CHECK (user, GPU).** First a trial, 2 episodes per task in both arms (160 episodes), to check that the original tasks load with clean instructions, that start states 0 and 1 are used and differ, that the step limits hold, and the time per episode. Its success rates are not read as a result. Then the full run, judged by the rules above.
+- [x] **6.4 CLUSTER CHECK (user, GPU).** Done 2026-12-28: trial passed (its nearest-state rule was replaced, PROGRESS), full run 66.0%, rule 3, not settled (RESULTS). First a trial, 2 episodes per task in both arms (160 episodes), to check that the original tasks load with clean instructions, that start states 0 and 1 are used and differ, that the step limits hold, and the time per episode. Its success rates are not read as a result. Then the full run, judged by the rules above.
 
-**Gate T6:** 6.2 and 6.3 have a reviewer PASS; 6.1 and 6.4 are answered, with the result in RESULTS.md. Then the user decides on the merge.
+**Gate T6:** 6.2 and 6.3 have a reviewer PASS; 6.1 and 6.4 are answered, with the result in RESULTS.md. Then the user decides on the merge. **Met 2026-12-28; the merge waits for the user.**
 
 **Decided with the approval** (user, 2026-12-27: the recommended choice in both; D-13):
 

@@ -284,8 +284,8 @@ def test_a_map_off_by_one_column_fails_the_position_check(libero, shift):
     st = states(sc, 3, seed=1)
     good = [{"name": "moka_pot_1", "column": 10, "table_top": 0.9},
             {"name": "moka_pot_2", "column": 17, "table_top": 0.9}]
-    disagreements, worst = map_objects.replay(env, "k", good, st, np.zeros(3, bool), [0, 1, 2])
-    assert disagreements == [] and worst < 1e-4
+    disagreements, worst, compared = map_objects.replay(env, "k", good, st, np.zeros(3, bool), [0, 1, 2])
+    assert disagreements == [] and worst < 1e-4 and compared == 6  # 3 states, 2 objects
 
     bad = [good[0], {**good[1], "column": 17 + shift}]
     with pytest.raises(SystemExit, match="position mismatch.*moka_pot_2"):
@@ -714,3 +714,18 @@ def test_a_log_that_cannot_be_checked_stops(tmp_path, libero):
     with pytest.raises(SystemExit, match="no .npz file"):
         map_objects.main([str(log), "--out", str(tmp_path / "gone" / "map.jsonl")])
     assert not (tmp_path / "gone" / "map.jsonl").exists()
+
+
+def test_the_map_file_is_byte_for_byte_what_it_was(tmp_path, libero):
+    # Pinned before T10/10.1 moved two helpers out of map_objects.py to share them: T5's results rest on this file.
+    sc = scene()
+    libero.add(438, sc)
+    libero.add(100, sc)
+    run(tmp_path, [episode(438, sc), episode(100, sc)])
+    row = ('{{"suite": "libero_10", "task_index": {i}, "task_name": "KITCHEN_SCENE3_turn_on_the_stove_and_put_the_'
+           'moka_pot_on_it_level1_sample{i}", "state_width": 47, "goal": [["On", "moka_pot_1", "flat_stove_1_cook_'
+           'region"], ["On", "moka_pot_2", "flat_stove_1_cook_region"], ["Turnon", "flat_stove_1"]], "objects": '
+           '[{{"name": "moka_pot_1", "column": 10, "table_top": 0.9, "off_at_start": false}}, {{"name": '
+           '"moka_pot_2", "column": 17, "table_top": 0.9, "off_at_start": false}}]}}\n')
+    assert (tmp_path / "maps" / "map.jsonl").read_bytes() == (row.format(i=100) + row.format(i=438)).encode()
+    assert not (tmp_path / "maps" / "map.jsonl.partial").exists()

@@ -98,6 +98,15 @@ def build_env(row: dict):
                       has_offscreen_renderer=False, use_camera_obs=False)
 
 
+def free_column(env, name: str) -> int | None:
+    """First state column of the object's position, or None if it has no free joint."""
+    joints = env.env.objects_dict[name].joints
+    address = env.sim.model.get_joint_qpos_addr(joints[-1]) if joints else None
+    if not (isinstance(address, tuple) and address[1] - address[0] == 7):
+        return None
+    return 1 + int(address[0])  # the state is time, then qpos, then qvel
+
+
 def map_scene(env, key: str, state: np.ndarray) -> tuple[dict, list[str]]:
     """(state width, goal and goal objects with their columns, fixtures in the goal) for one built scenario."""
     env.reset()
@@ -109,11 +118,9 @@ def map_scene(env, key: str, state: np.ndarray) -> tuple[dict, list[str]]:
     table_top = float(env.env.workspace_offset[2])
     objects = []
     for name in movable:
-        joints = env.env.objects_dict[name].joints
-        address = env.sim.model.get_joint_qpos_addr(joints[-1]) if joints else None
-        if not (isinstance(address, tuple) and address[1] - address[0] == 7):
+        column = free_column(env, name)
+        if column is None:
             raise SystemExit(f"{key}: goal object {name} has no free joint, and it is not a fixture")
-        column = 1 + int(address[0])  # the state is time, then qpos, then qvel
         objects.append({"name": name, "column": column, "table_top": table_top})
     return {"state_width": width, "goal": problem["goal_state"], "objects": objects}, fixtures
 
@@ -150,11 +157,11 @@ def print_off_counts(scenarios: list[tuple[str, str, bool]]) -> None:
 
 
 def replay(env, key: str, objects: list[dict], state: np.ndarray, raw: np.ndarray,
-           steps: list[int]) -> tuple[list[int], float]:
+           steps: list[int]) -> tuple[list[int], float, int]:
     """Loads logged states into the simulator. Stops on a position that differs from the mapped columns; returns
-    (steps where the goal differs from raw_success, largest position error in metres).
+    (steps where the goal differs from raw_success, largest position error in metres, positions compared).
     """
-    wrong, worst = [], 0.0
+    wrong, worst, compared = [], 0.0, 0
     for t in steps:
         env.set_init_state(state[t].astype(np.float64))
         for o in objects:
@@ -165,9 +172,20 @@ def replay(env, key: str, objects: list[dict], state: np.ndarray, raw: np.ndarra
                 raise SystemExit(f"{key} step {t}: position mismatch for {o['name']}: the simulator has it "
                                  f"{error * 1000:.3f} mm from columns {column} to {column + 2}")
             worst = max(worst, error)
+            compared += 1
         if bool(env.check_success()) != bool(raw[t]):
             wrong.append(t)
-    return wrong, worst
+    return wrong, worst, compared
+
+
+def write_rows(rows: list[dict], out: Path) -> None:
+    """One JSON line per row, written whole under another name first, so that the name asked for only ever holds a
+    complete, passing map.
+    """
+    out.parent.mkdir(parents=True, exist_ok=True)
+    partial = out.with_name(out.name + ".partial")
+    partial.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    os.replace(partial, out)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -197,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         scene, fixtures = map_scene(env, key, state)
         off = mark_off_at_start(key, scene["objects"], state)
         steps = check_steps(raw)
-        wrong, error = replay(env, key, scene["objects"], state, raw, steps)
+        wrong, error, _ = replay(env, key, scene["objects"], state, raw, steps)
         env.close()
         seconds.append(time.monotonic() - started)
 
@@ -234,11 +252,7 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"FAIL: the goal agrees with raw_success on only {agreed}/{checked} checked states, under "
                          f"{MIN_AGREEMENT_PERCENT}%: no map written")
 
-    # Written whole under another name first, so that the name asked for only ever holds a complete, passing map.
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    partial = args.out.with_name(args.out.name + ".partial")
-    partial.write_text("".join(json.dumps(r) + "\n" for r in rows))
-    os.replace(partial, args.out)
+    write_rows(rows, args.out)
     print(f"mapped {len(rows)} of {len(valid)} scenarios; {np.mean(seconds):.1f} s per scenario "
           f"(slowest {max(seconds):.1f} s); wrote {args.out}")
     return 0

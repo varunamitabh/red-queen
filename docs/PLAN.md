@@ -1,6 +1,6 @@
 # Plan: tasks, steps and checkpoints
 
-**Status:** v0.20 (2026-12-27). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
+**Status:** v0.26 (2026-12-29). Only steps that [../PROGRESS.md](../PROGRESS.md) lists as approved may run. Everything below is **proposed** until the user approves it.
 
 Rules: [ENGINEERING.md](ENGINEERING.md), with the step loop in §11.2. Each step lists:
 
@@ -438,6 +438,66 @@ DESIGN's description of the checkpoint and its E0 row were corrected with the ap
 
 Posting anything on GitHub needs the user's explicit yes, after 9.2. Result impact: none on our numbers, but it showed that our own MuJoCo 3.8.1 changes the start of `libero_10` tasks 0, 1 and 7 (PROGRESS, Start-scene check).
 
+## T10: start-scene check, did E1 and E2 start from the scenes their labels claim? (worktree `t10-start-scenes`, branch `rq-t10-start-scenes`, from `main`) — APPROVED 2026-12-29
+
+**Why.** Two faults were found on 2026-12-29 (PROGRESS, "Start-scene check"): the reset throws some objects into the air in LIBERO-10 tasks 0, 1 and 7, and the "Robot Initial States" family probably starts in the unperturbed arm pose. Neither has been measured in our logs, and T8 would publish E1 and E2 without knowing. T8 waits for this task. No new rollouts and no GPU.
+
+**What is known** (code survey, 2026-12-29).
+
+- **Exposure:** 160 of E1's 663 scenarios are variants of tasks 0, 1 and 7 (53, 52 and 55). 208 are Robot Initial States, 62 of them inside those three tasks. E2 drew from the same 663.
+- **The first logged state is 11 control steps after the stored state is loaded** (10 waiting steps and the first action, about 0.55 s). The stored state and the waiting steps are not in the log.
+- **The T5 object map does not help with ketchup:** it holds only objects the goal names. The script's way of building a scene and finding columns can be reused.
+- **Robot scenarios load their base task's stored state.** LeRobot cuts the `_view_..._initstate_N` part of the name when it picks the file, and loads the state after the reset that sets the arm.
+- That the arm's joints are the first columns is assumed, not proven. The script must look the joints up by name.
+
+**The rules, fixed before anyone runs them on E1 or E2 (D-14).**
+
+- **Dropped at the start:** a movable object whose highest point in logged rows 0 to 9 is more than 5 cm above its lowest point in rows 0 to 19 (one second). A scenario is affected if any of its objects is. That one second is too soon for the arm to be the cause is a judgement, as in D-12.
+- **Moved by the reset:** an object more than 5 cm sideways from its stored position at row 0. This catches one that landed before the log starts. Listed separately from the drops.
+- **Off its table:** more than 5 cm below the table top at row 19, for every movable object, not only goal objects.
+- **Arm pose:** for each scenario the script takes the seven arm joint angles twice, after the environment's reset (the pose LIBERO-plus asked for) and after the stored state is loaded. The logged row 0 is compared with both. It is **judged** only if the two poses are at least three times as far apart as row 0 is from the nearer one; otherwise it is "cannot tell". Distance is the root of the summed squared joint differences.
+
+- [ ] **10.1 A script records every scene's start.**
+  - **Goal:** new `scripts/hpc/map_starts.py` writes one JSON row per logged scenario: every movable object's name, columns, table top, stored position and whether the goal names it; the arm joints' columns; the arm pose after the reset and after the load; the MuJoCo version.
+  - **Approach:** a sibling of `map_objects.py`, sharing its scene building and log loading. Changing `map_objects.py` itself would alter the map T5's results rest on. The stored state is chosen as LeRobot does it, by the row's `init_state_id`, through LeRobot's own function if it can be imported there.
+  - **It proves its own columns** as T5 did: logged states loaded into the simulator must give the mapped object positions to within 0.1 mm, and the arm angles likewise.
+  - **It stops on:** a state width that differs from the log's, another task name at that index, an arm joint not found, a scenario that cannot be built, an output file that exists.
+  - **Files:** the script, `map_objects.py` only if a helper must move to be shared (its output stays byte-identical), tests, IMPLEMENTATION.
+  - **Edge cases and patterns:** 0-based against 1-based ids (P7); an extra object that shifts columns; layout variants with their own stored state; a scene with no movable object; inferred simulator behaviour labelled UNVERIFIED (P13); silent skips (P8).
+  - **Tests:** a fake scene whose load overwrites the arm and one whose load does not give different rows; robot joints that are not first in the state are still found; a map off by one column stops it; an `init_state_id` other than 0 picks that state.
+  - **Result impact:** none. **Checkpoint:** the suite passes; §11.6 lint.
+
+- [ ] **10.2 The analysis applies the rules.**
+  - **Goal:** new `scripts/analyze_starts.py`, taking a log (E1, or one E2 arm) and the map from 10.1, joined by `(suite, index)`. numpy only.
+  - **Objects:** affected scenarios by base task and family, each object with its height at row 0 and row 19, whether a goal object is among them, and stable success for affected and unaffected scenarios within each base task, with Wilson intervals.
+  - **Arm:** per family, how many start nearest the stored pose, nearest the reset pose, or cannot be told. The other families are the control: for them the script also prints how far apart the two poses are.
+  - **E1 without the affected scenarios:** D-11's headline, interval and p for the three scores, calling the existing code. Description only.
+  - **E2:** affected scenarios and failures among them, per arm. The lift is **not** recomputed: the adversary chose its next batch from those outcomes, so dropping them afterwards gives no valid lift.
+  - **Files:** the script, the rules in `redqueen/oracle.py` beside D-12's, tests, IMPLEMENTATION, README, RESULTS.
+  - **Edge cases and patterns:** no affected scenario at all, or every one in a task (P2); an episode shorter than 20 rows, counted and named; exactly 5 cm and just past it; exactly the 3-times ratio; a non-finite height; a logged scenario missing from the map stops it; no monitor score sees the state (P10).
+  - **Tests:** hand-made paths that fall, rest, rise late or are lifted; a ketchup-like object that no goal names is caught; shuffled map rows change nothing; with nothing affected, the E1 numbers equal `analyze_monitor.py`'s.
+  - **Result impact:** a new quantity. No earlier number changes meaning. **Checkpoint:** the suite passes; §11.6 lint.
+
+- [ ] **10.3 CLUSTER CHECK (user, CPU).** Three parts, in order.
+  - **Trial:** the map on the 16 scenarios of `e1_prove`. Pass if every column check holds. No start result is read from it.
+  - **Map:** all 663 of `e1_full`. T5's map took 25 minutes for the same scenes; this one does a little more per scene.
+  - **Analysis:** `e1_full`, then each arm of `t3_full` with the same map. An E2 scenario that is not in the map stops it.
+  - **The instrument must fire (P1):** T9 saw `ketchup_1` in the air after the waiting steps in tasks 0, 1 and 7. If no Language or Light variant of those tasks is affected, the rule or the map is wrong, or E1 did not run on MuJoCo 3.8.1. No result is reported until that is explained.
+
+**How the results are read, fixed now.**
+
+- **Objects.** None affected outside that check's failure: nothing to add. Any affected: E1 and E2 get a caveat in RESULTS with the counts. If a score's verdict differs without the affected scenarios, the release says so beside it. D-11's verdict is not replaced, and since fewer scenarios also mean less power, a lost verdict is not proof that the objects caused it.
+- **Arm.** Of the Robot scenarios that can be judged, at least 95% nearest the stored pose: the label is false, and the release calls the family "unperturbed arm start" in E1 and E2. At least 95% nearest the reset pose: the label holds. Anything between, or fewer than 150 of 208 judged: not settled, back to the user with the list.
+- **It cannot say whether the thrown objects changed the success rate.** Whole base tasks are affected, so task and fault are mixed. That needs rollouts under an older MuJoCo.
+
+**If the Robot label is false, it reaches past E1 and E2.** The family is one of the four in the loop, so exam tiers A and B would hold scenarios with a perturbation that never happens. The exam is not touched in this task (I1). What to do about it is a decision for the user, needed before the first exam query and not before T8.
+
+**Cost, estimated:** under an hour of one CPU node.
+
+**Gate T10:** 10.1 and 10.2 have a reviewer PASS; 10.3 is answered, with the result in RESULTS.md. Then the user decides on the merge, and T8 is planned.
+
+**Not in T10.** Rerunning anything under another MuJoCo; fixing LIBERO-plus's reset order; the exam, the splits, the validity gate or the hooks; E0's tasks, which RESULTS already lists separately (Spatial 8 is a sentence for T8); the 360 px image size, a limitation to state in T8.
+
 ## Next tasks (to be planned after T0 and the open questions)
 
 Follow-ups found during T0 (proposed, not approved): `analyze_monitor.py` still drops rows the validity gate rejected without counting them or giving reasons (I3; a stderr line would leave the table unchanged); its missing-file test would not catch counting by distinct file name (reviewer nit, 0.3); `search.py`'s refusal does not catch leftover `episodes/*.npz` or `lerobot/round*` without an `episodes.jsonl`, and no test repeats a scenario within one batch (reviewer nits, 0.4). Two 0.6 tests grep source text (reviewer nits, 0.6). `sample_ids.py --suite <unknown>` prints `[]` silently (builder note, 0.6). `pyproject.toml`'s dev extra lacks torch, so without it `pytest` stops at collection (T0 merge audit). `docs/IMPLEMENTATION.md` ("Tests") and a comment in `tests/test_t1_hook_check.py` still call "unhooked success means the predicate fired" unverified; T1/1.3 run A closed it (T1 merge audit). Cleaning leaves a stray "moved" at the end of 187 LIBERO-Goal Objects Layout instructions (for example id 1913), and the test regex misses it; no LIBERO-10 name is affected (T2 research).
@@ -470,3 +530,5 @@ From DESIGN §Phase plan, in order: T1, then the E1/E2 reruns; step 4's irrecove
 - 2026-12-27 v0.22: 6.2 done; T7 (faster tests) approved and planned.
 - 2026-12-27 v0.21: 6.1 done, MuJoCo stays at 3.8.1; 6.3 lists the four affected tasks separately.
 - 2026-12-28 v0.24: T6 done and merged; T7 paused; the first release chosen as T8, not planned yet.
+- 2026-12-29 v0.25: T10 (start-scene check) proposed, ahead of T8.
+- 2026-12-29 v0.26: T10 approved (D-14).

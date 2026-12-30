@@ -119,3 +119,12 @@ Decisions made before 2026-12-22 are recorded in [DESIGN.md](DESIGN.md) (anti-ga
 - **Limits:** the second line rests on one user's run of 100 trials per suite. E0 tests our install, not stock LIBERO.
 - **Affects:** what E0 reports. No earlier number changes.
 - **Implemented in:** the launcher, `scripts/hpc/run_eval.py --original-tasks`, `redqueen/originals.py` and `scripts/hpc/e0.sbatch` (T6/6.2, branch `rq-t6-e0`); the analysis, `scripts/analyze_e0.py` (T6/6.3, same branch).
+
+**D-14 — A start scene is judged by what the log shows in its first second** (2026-12-29, user, with the approval of T10; fixed before the rules were run on any E1 or E2 log)
+
+- **Decision:** an object is *dropped at the start* if its highest point in logged rows 0 to 9 is more than 5 cm above its lowest in rows 0 to 19; *moved by the reset* if it is more than 5 cm sideways from its stored position at row 0; *off its table* if it is more than 5 cm below the table top at row 19. All movable objects count, not only goal objects. The arm's logged row 0 is compared with the pose after the environment's reset and the pose after the stored state is loaded, and is judged only if those two are at least three times as far apart as row 0 is from the nearer one. The Robot Initial States label is false if at least 95% of the judged scenarios start nearest the stored pose, true if at least 95% start nearest the reset pose, and otherwise, or with fewer than 150 of 208 judged, not settled. Full rules: PLAN T10.
+- **Alternatives:** rerun under a MuJoCo below 3.4 (GPU time, and another setup than the one E1 and E2 used); state both faults in the release without measuring them; recompute E2's lift without the affected scenarios (not valid, since the adversary chose its next batch from their outcomes).
+- **Why:** it needs no new rollouts, and T8 would otherwise publish E1 and E2 with a known, unmeasured fault.
+- **Limits:** the log starts 11 control steps after the load. That one second is too soon for the arm to be the cause is a judgement. The thrown objects were already known from T9, on base scenes and 40 layout variants, when the rules were fixed. The check cannot say whether they changed the success rate.
+- **Affects:** what is said beside E1 and E2. D-11's verdict and E2's lift do not change.
+- **Implemented in:** T10, branch `rq-t10-start-scenes` (not built yet).

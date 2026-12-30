@@ -10,7 +10,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Current state (2026-12-29)
 
-- **Resume here.** The project's next step is T8, the first release (user, 2026-12-28; DESIGN §Phase plan, step 7), chosen but **not planned**. **Ask the user first** whether to check E1's starting scenes before it (Next steps, "Start-scene check"): the orchestrator recommends it, the user has not decided. Either way, draft the steps in PLAN.md and get the user's yes before any build (ENGINEERING §2). No subagent or cluster job is running.
+- **Resume here.** T10, the start-scene check, was **approved by the user 2026-12-29** (PLAN T10, rules in D-14), all steps. Worktree `.worktrees/t10-start-scenes`, branch `rq-t10-start-scenes`. **Step 10.1 is being built.** After T10 comes T8, the first release (user, 2026-12-28; DESIGN §Phase plan, step 7), chosen but **not planned**. No cluster job is running.
 - **Waiting on others:** LeRobot PR 5927 (T9, below).
 - **Done:** T0 to T6 are merged into `main`. E1 and E2 have results (below). T5 (lead time) ended as **too few to judge**: only 2 of 537 E1 failures have a goal object fall off the table. T6 (E0) scored **66.0% (58.5 to 73.3)**: rule 3, below the paper, in line with a user report for this checkpoint, **not settled** (RESULTS).
 - **Paused: T7 (faster tests)**, half-built. Do not resume it until the user says so, and do not remove or reset `.worktrees/t7-fast-tests`: its work is uncommitted.
@@ -27,13 +27,13 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Next steps
 
-**Start-scene check (recommended before T8, not decided, not planned).** Two faults in the scenes E1 and E2 ran on, both found 2026-12-29 from outside reports and T9, neither measured in our logs. They could change what the release says about E1 and E2.
+**Start-scene check: T10, approved by the user 2026-12-29 (PLAN T10, D-14).** Two faults in the scenes E1 and E2 ran on, both found 2026-12-29 from outside reports and T9, neither measured in our logs. They could change what the release says about E1 and E2.
   1. **Objects thrown up by the reset.** Under MuJoCo 3.8.1, `libero_10` tasks 0, 1 and 7 (0-based, original numbering) start with `ketchup_1` 54 cm above where it stands under 3.3.1. Under 3.7.0, which changes the same tasks by the same largest distance, milk and orange juice are also 38 cm up in tasks 0 and 1. They are in the air at the first observation; where they land was not measured (T9/9.2, job 57563306, base-task start states and 40 layout variants only). The stored states place them inside the table (LIBERO issue 168). E1 and E2 use variants of these tasks, so they are probably affected. `off_at_start` misses it: it checks only goal objects, and only for falling. E0 lists tasks 0, 1 and 7 and Spatial 5 separately; Spatial 8 also changed, in 2 of 5 states, and is not listed.
   2. **"Robot Initial States" probably not perturbed as labelled.** LIBERO-plus sets the arm pose in `reset()`, then loading the stored state overwrites it (LIBERO-plus issue 82, open fix 83; LeRobot's `libero.py` at `e581c1d` has the same order). The family is 208 of E1's 663 scenarios and part of E2's pool.
   - **How:** read-only, from the logged `state` of `e1_full` on the cluster (time, then qpos, then qvel); no new rollouts. Row 0 is after the first action, so arm poses are approximate. The user runs it.
   - **Limitation for the release, nothing to run:** all our runs used LeRobot's default 360 px images, while the checkpoint declares 256 (LeRobot issue 5185: one small test found a drop, 0/20 against 6/20; a larger one none, 37/100 against 38/100).
 
-**Next:** T8 — the first release (user, 2026-12-28). Not planned, nothing built, no worktree. DESIGN §Phase plan, step 7: a README with E0, E1, E2, the anti-gaming table, limitations and failure videos; done when someone else could reproduce E0 from the README.
+**After T10:** T8 — the first release (user, 2026-12-28). Not planned, nothing built, no worktree. DESIGN §Phase plan, step 7: a README with E0, E1, E2, the anti-gaming table, limitations and failure videos; done when someone else could reproduce E0 from the README.
   - **Known gaps:** the README has rows for E0, E1 and E2, but no instructions for running or analysing E0 (`scripts/hpc/e0.sbatch`, `scripts/analyze_e0.py`).
   - **To find out while planning:** whether any run kept videos. If not, failure videos need a new cluster run, which costs GPU time and needs the user's yes. Whether the README already holds the anti-gaming table and the limitations was not checked.
   - **To state plainly in it:** E0 is not settled, and one trial rule was replaced after its output was seen; E1's alarm is weak; E2 finds the Language weakness and nothing finer; lead time was too few to judge.
@@ -189,6 +189,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | 2026-12-28 | T7 paused until the user says to start again. |
 | 2026-12-28 | T6 merged into `main` after an audit PASS. |
 | 2026-12-28 | The first release is the next step (T8), ahead of the failure map and the feature probe; `main` pushed. |
+| 2026-12-29 | T10 (start-scene check) approved as drafted, ahead of T8; rules in D-14. |
 | 2026-12-24 | T4 approved: 663 scenarios, defective ids 1401 and 1292 left out of E1. |
 
 ## Step log

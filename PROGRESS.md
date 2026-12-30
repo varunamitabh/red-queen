@@ -8,16 +8,17 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 - **Merging** a task branch into `main`: only on the user's explicit OK, after all its CLUSTER CHECKs pass. **Pushing:** only when the user asks.
 - **Commit messages:** one short imperative line, no body.
 
-## Current state (2026-12-28)
+## Current state (2026-12-29)
 
-- **Resume here: the next step is T8, the first release** (user, 2026-12-28; DESIGN §Phase plan, step 7). It is chosen but **not planned**: draft its steps in PLAN.md and get the user's yes before any build (ENGINEERING §2). What is known about it: Next steps, T8. No subagent or cluster job is running.
+- **Resume here.** The project's next step is T8, the first release (user, 2026-12-28; DESIGN §Phase plan, step 7), chosen but **not planned**. **Ask the user first** whether to check E1's starting scenes before it (Next steps, "Start-scene check"): the orchestrator recommends it, the user has not decided. Either way, draft the steps in PLAN.md and get the user's yes before any build (ENGINEERING §2). No subagent or cluster job is running.
+- **Waiting on others:** LeRobot PR 5927 (T9, below).
 - **Done:** T0 to T6 are merged into `main`. E1 and E2 have results (below). T5 (lead time) ended as **too few to judge**: only 2 of 537 E1 failures have a goal object fall off the table. T6 (E0) scored **66.0% (58.5 to 73.3)**: rule 3, below the paper, in line with a user report for this checkpoint, **not settled** (RESULTS).
 - **Paused: T7 (faster tests)**, half-built. Do not resume it until the user says so, and do not remove or reset `.worktrees/t7-fast-tests`: its work is uncommitted.
 - **E1 in one line (T4, 2026-12-26):** at step 150, inconsistency predicts failure (AUROC 0.622, 0.559 to 0.698, p 0.00095); disagreement and feature drift are inconclusive. As an alarm it is weak (21% of failures caught at 11% false alarms). Action norm also separates outcomes, in the direction not assumed; that is a hypothesis for new data, and it was not tested against inconsistency.
 - **The E1 verdict rule (D-11, PLAN 4.3 and 4.4) is frozen.** Held-out alarm rates on the T1 and T3 logs were seen on 2026-12-24, after the rule was committed (RESULTS 2026-12-24). Do not change it because of any number.
 - **LeRobot facts from the user's source reads (2026-12-24):** `control_freq` is at `LiberoEnv._env.env.control_freq`, default 20; `_env` is created lazily, and the hooks read it after the reset that creates it (reviewer, 4.6); the controller is `OSC_POSE` with relative control.
-- **Pushed:** `main` on 2026-12-28 (user's request), with the commit that records this. `origin` also has the finished task branches `rq-t0-audit`, `rq-t1-hook-check`, `rq-t2-language`, `rq-t3-e2-rerun`, `rq-t4-e1-rerun`, `rq-t5-lead-time` and `rq-t6-e0` (at `1c4c85f`; its later commits are in `main`). `rq-t7-fast-tests` is not pushed.
-- **Cluster clone:** on `rq-t6-e0` at `1c4c85f` (user's paste, 2026-12-28). Before new cluster work it should move to `main` or the new task's branch.
+- **Pushed:** `main` on 2026-12-28 (user's request), with the commit that records this. `origin` also has the finished task branches `rq-t0-audit`, `rq-t1-hook-check`, `rq-t2-language`, `rq-t3-e2-rerun`, `rq-t4-e1-rerun`, `rq-t5-lead-time` and `rq-t6-e0` (at `1c4c85f`; its later commits are in `main`). `rq-t7-fast-tests` is not pushed. **The commits on `main` since `788ed1c` (all docs, 2026-12-29) and the branch `rq-t9-mujoco-pin` are not pushed.**
+- **Cluster clone:** on `rq-t6-e0` at `1c4c85f` (user's paste, 2026-12-28). Before new cluster work it should move to `main` or the new task's branch. Since 2026-12-29 the clone, which is also `$RQ_ROOT`, holds untracked `t9/`, `mujoco_versions/` and `t9-settle-57563306.out`: do not commit them, and keep `t9/run_57563306/` while the PR is open. CPU jobs run on partition `hpg-default` with the user's usual account.
 - Code base: `b287948` on `main` (T6 merged 2026-12-28; only docs changed since), 771 tests in 84 to 96 s, over the one-minute limit (ENGINEERING §3.2; T7 is about this). The hook tests need torch (D-08).
 - Harness added on 2026-12-22: `CLAUDE.md`, `PROGRESS.md`, `docs/ENGINEERING.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `.claude/agents/`.
 - **Cluster:** T1 (2026-12-23) found no effect of the hooks on 100 paired scenarios: 23/100 touched unhooked, 19/100 hooked, difference -4 points (-13 to +5). Stable success is 18/100. All E1 and E2 results before T1 are discarded; both have been rerun (E2 in T3, E1 in T4).
@@ -26,6 +27,12 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 
 ## Next steps
 
+**Start-scene check (recommended before T8, not decided, not planned).** Two faults in the scenes E1 and E2 ran on, both found 2026-12-29 from outside reports and T9, neither measured in our logs. They could change what the release says about E1 and E2.
+  1. **Objects thrown up by the reset.** Under MuJoCo 3.8.1, `libero_10` tasks 0, 1 and 7 (0-based, original numbering) start with `ketchup_1` 54 cm above where it stands under 3.3.1. Under 3.7.0, which changes the same tasks by the same largest distance, milk and orange juice are also 38 cm up in tasks 0 and 1. They are in the air at the first observation; where they land was not measured (T9/9.2, job 57563306, base-task start states and 40 layout variants only). The stored states place them inside the table (LIBERO issue 168). E1 and E2 use variants of these tasks, so they are probably affected. `off_at_start` misses it: it checks only goal objects, and only for falling. E0 lists tasks 0, 1 and 7 and Spatial 5 separately; Spatial 8 also changed, in 2 of 5 states, and is not listed.
+  2. **"Robot Initial States" probably not perturbed as labelled.** LIBERO-plus sets the arm pose in `reset()`, then loading the stored state overwrites it (LIBERO-plus issue 82, open fix 83; LeRobot's `libero.py` at `e581c1d` has the same order). The family is 208 of E1's 663 scenarios and part of E2's pool.
+  - **How:** read-only, from the logged `state` of `e1_full` on the cluster (time, then qpos, then qvel); no new rollouts. Row 0 is after the first action, so arm poses are approximate. The user runs it.
+  - **Limitation for the release, nothing to run:** all our runs used LeRobot's default 360 px images, while the checkpoint declares 256 (LeRobot issue 5185: one small test found a drop, 0/20 against 6/20; a larger one none, 37/100 against 38/100).
+
 **Next:** T8 — the first release (user, 2026-12-28). Not planned, nothing built, no worktree. DESIGN §Phase plan, step 7: a README with E0, E1, E2, the anti-gaming table, limitations and failure videos; done when someone else could reproduce E0 from the README.
   - **Known gaps:** the README has rows for E0, E1 and E2, but no instructions for running or analysing E0 (`scripts/hpc/e0.sbatch`, `scripts/analyze_e0.py`).
   - **To find out while planning:** whether any run kept videos. If not, failure videos need a new cluster run, which costs GPU time and needs the user's yes. Whether the README already holds the anti-gaming table and the limitations was not checked.
@@ -33,11 +40,12 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
   - **Not decided:** what "release" includes beyond the README (a tag, a licence check, sharing logs). Ask the user.
   - The orchestrator may edit the README itself; code and job scripts go through a builder and a reviewer.
 
-**In progress:** T9 — draft a LeRobot PR for its LIBERO-plus MuJoCo version (PLAN T9), user, 2026-12-29: "post nothing". Worktree `.worktrees/t9-mujoco-pin`. 9.1 is done (`338cf5f`, not pushed); 9.2 passed (job 57563306, 2026-12-29; results in `dev/t9-mujoco-pin/BUILD_LOG.md` there). **The user opened https://github.com/huggingface/lerobot/pull/5927 on 2026-12-29**; its checks wait for a maintainer's approval. **Next: answer review comments** (the user posts). Not tested there: the image build, the full new install command, success rates.
-
-**Found 2026-12-29 (T9/9.2), to settle before T8:** under our MuJoCo 3.8.1, `libero_10` tasks 0, 1 and 7 (0-based, original numbering) start with objects thrown off the table by the reset (`ketchup_1` 54 cm up; under 3.7.0, whose changed tasks and largest moves are the same, also milk and orange juice 38 cm up in 0 and 1); Spatial 5 and part of 8 start displaced. E0 already lists 5, 0, 1 and 7 separately. E1 and E2 use `libero_10` variants, so variants of these three are probably affected; `off_at_start` looks only for goal objects that fall. The effect on success and on the monitors is not measured. T8 stays the next step of the project itself.
-
-**Found 2026-12-29, not measured, to settle before T8:** the "Robot Initial States" scenarios probably did not start in their perturbed arm pose. LIBERO-plus sets the pose in `reset()`, then loading the stored state overwrites the arm (LIBERO-plus issue 82, open fix 83; LeRobot's `libero.py` does the same, read at `e581c1d`). The family is 208 of E1's 663 scenarios and part of E2's pool. A read-only check of row 0 of the logged states is possible, but row 0 is after the first action. Also: all our runs used LeRobot's default 360 px images, the checkpoint declares 256 (LeRobot issue 5185; its two tests disagree on whether it matters).
+**Waiting for LeRobot's review:** T9 — the MuJoCo version LeRobot installs for LIBERO-plus (PLAN T9), user, 2026-12-29. The user opened https://github.com/huggingface/lerobot/pull/5927 on 2026-12-29 from the fork `varunamitabh/lerobot`, branch `fix/libero-plus-mujoco-pin` (local clone `~/lerobot-pr`, sparse).
+  - **State when last read (2026-12-29):** open, two files (+9, -3), four workflows waiting for a maintainer's approval, no comments. The app cannot track it from this repository; the user brings comments, and only the user posts.
+  - **Files:** worktree `.worktrees/t9-mujoco-pin`, branch `rq-t9-mujoco-pin` (`9e00da7`, not pushed): `dev/t9-mujoco-pin/{lerobot.patch,settle_check.py,pr.md,BUILD_LOG.md}`. The posted text differs from `pr.md` by a few words. Keep the worktree while the PR is open. Nothing there needs merging into `main`.
+  - **Result:** 9.2 PASS (job 57563306): 3.3.7 equals 3.3.1; 3.7.0 and 3.8.1 change 5 of 40 base tasks. The guide's old install command cannot resolve (`hf-libero` 0.1.6 needs robosuite 1.4.0).
+  - **If asked:** the image was not built, the new install command was not run, success rates were not measured; the posted text does not say so. RLinf made the same pin in its LIBERO-plus package and reverted repaired start states after its CI failed (RLinf PR 1496).
+  - The community review LeRobot asks for: the user's comment on LeRobot PR 5883.
 
 **Done:** T0 — audit fixes, steps 0.1–0.6 (PLAN.md), user, 2026-12-22. Branch `rq-t0-audit`, base `119c85d`; worktree removed after the merge. **All six steps PASS and committed (head `67fb44e`).** CLUSTER CHECKs T0/0.4 search-rows (`check04`) and T0/0.5 features (`cc05`) confirmed by the user 2026-12-22. Gate T0 met. **Merged into `main` 2026-12-22** (user's OK; merge `661b135`, reviewer AUDIT PASS, 113 tests). Pushed with `main` 2026-12-23.
 
@@ -109,7 +117,7 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
   - **No speed-up is shown yet, and the under-60 s goal is not met.** The one finished pair, on a busy laptop: 141.9 s at the base, 154.7 s with the change (load 8 to 11). The builder's estimate of 11 s saved is not measured. 663 tests pass; no test id was removed and 5 were added; 22 script mutants behave the same on base and change (builder's report, not reviewed).
   - **Next, once the user says so** (a timing try on 2026-12-28 was stopped; it gave nothing to use)**:** time base against change on a quiet laptop, before any more edits. If the change saves nothing, drop it. The builder thinks under 60 s is unlikely without a new package, since the torch imports remain. If so, the user decides: accept a slower suite, or allow a package such as `pytest-xdist` (needs a DECISIONS entry).
 
-**Proposed, waiting for the user's yes** (items 1, 4 and 6 became T7, T5 and T6; 2, 3, 5 and 7 are not started):
+**Proposed, waiting for the user's yes** (items 1, 4 and 6 became T7, T5 and T6; the others are not started):
 
 1. **Speed up the test suite.** **Approved 2026-12-27 as T7.** It is over the one-minute limit (77 to 98 s). The slowest tests run a job script end to end, mostly importing torch once per fake job.
 2. **Two test gaps left by the 4.3 review** (the code is right today): no `main()` case has 596 valid episodes plus invalid ones, which must give "pipeline check"; and no test tells "touched the goal once" from stable success in `analyze_monitor.py`, because its test logs use a hold of 1.
@@ -118,6 +126,8 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 5. **AUPRC for E1.** DESIGN lists it beside AUROC, and the RESULTS entry has none. First check whether the saved `e1_full` analysis output holds it (on the cluster; the user has to look).
 6. **E0: reproduce the published SmolVLA numbers** (DESIGN, E0). It needs its own cluster run on the four standard suites; the E1 rollouts cannot stand in for it. **Approved 2026-12-27 as T6; done 2026-12-28.**
 7. **The other two open pieces of DESIGN's phase plan:** the failure map and phase taxonomy (step 6), and the feature probe with a task-level split (step 5). The user chose the first release ahead of both, 2026-12-28.
+8. **Report the broken scene 1958 to LIBERO-plus** (the moka pot that starts off the table, T5/5.3). A title search on 2026-12-29 found no existing report. A draft only; the user posts.
+9. **Clean the stray "moved"** that `clean_instruction` leaves in 185 LIBERO-Goal Objects Layout instructions (for example id 1913). No LIBERO-10 name is affected, so no result so far is. Needed before any run on those variants.
 
 ## Open questions for the user
 
@@ -155,7 +165,8 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | The rebuilt scene orders its joints as the logging one did, and `check_success()` judges a loaded state alone | T5/5.2 | supported by T5/5.3: 289 of 297 logged-true states agree on replay; the 8 others are unexplained |
 | 0.41 is the living-room table's top surface | D-12, T5/5.2 | open: T5/5.3 catches only a value that is too high |
 | Fixtures (stove, cabinet, microwave) are outside the logged state | reading a goal disagreement in T5/5.3 | open: not checked by T5/5.3 |
-| MuJoCo 3.8.1 settles the stored start states as the published runs did | E0's comparison; E1 and E2 on LIBERO-10 | contradicted by user reports for Spatial task 5 and LIBERO-10 tasks 0, 1 and 7 (LeRobot issue 4390); effect on our numbers open |
+| MuJoCo 3.8.1 settles the stored start states as the published runs did | E0's comparison; E1 and E2 on LIBERO-10 | contradicted: by user reports (LeRobot issue 4390), and by our own check on 2026-12-29 (T9/9.2) for Spatial tasks 5 and 8 and LIBERO-10 tasks 0, 1 and 7; effect on our numbers open |
+| A Robot Initial States scenario starts in its perturbed arm pose | the family's label in E1 and E2 | open, probably false (LIBERO-plus issue 82; PROGRESS, Start-scene check) |
 | One extra `check_success()` at reset does not change the episode | validity gate | open (U1) |
 
 ## Decisions already made by the user (do not re-ask)
@@ -206,3 +217,4 @@ Resume point for a fresh orchestrator session. Read this file, `CLAUDE.md` and `
 | T6/6.2 | `099e7e7` (rq-t6-e0) | FAIL (three weak tests, no code fault), then PASS; 658 tests | the 6.4 trial PASS 2026-12-28 | rows keep the name `init_state_id`; 6.3 needs its own reader |
 | T6/6.3 | `d32067f` (rq-t6-e0) | FAIL ×2 (review 1: a missing label and two weak tests; review 2: a weak test and a verdict given despite a crash; every number matched both times), then PASS on the third try with the user's yes; 757 tests, 17 of 18 reviewer mutants caught | the full 6.4 run, PASS 2026-12-28 | New `scripts/analyze_e0.py`; a crash in either arm gives no verdict and exit 1 |
 | T6/6.3b | `1c4c85f` (rq-t6-e0) | PASS; 771 tests | the full 6.4 run, PASS 2026-12-28 | a warning only; "cpu", missing or empty counts as not recorded |
+| T9/9.1 | `338cf5f` (rq-t9-mujoco-pin) | FAIL ×2 (review 1: the comparison was untested and bad input passed; review 2: two faults in the paste-in commands), then PASS; 822 tests | 9.2 PASS 2026-12-29 (job 57563306) | the final PR text was not reviewed; its heights were checked by script against the pasted output |

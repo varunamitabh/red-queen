@@ -434,7 +434,7 @@ DESIGN's description of the checkpoint and its E0 row were corrected with the ap
 **Why.** From MuJoCo 3.4.0 some stored LIBERO start states settle differently (LeRobot issue 4390). Plain LIBERO is fixed (`hf-libero` 0.1.6 requires a version below 3.4). At LeRobot `bba596a` the LIBERO-plus image still pins 3.7.0 and the LIBERO-plus guide names no version (read 2026-12-29). LIBERO-plus uses the same stored states.
 
 - [x] **9.1 Draft, post nothing.** Done 2026-12-29, `338cf5f` (reviewer PASS, 3rd try; 822 tests). Files under `dev/t9-mujoco-pin/`: the patch (image pinned to 3.3.1, as the plain LIBERO image; the guide's install command), a no-policy settle check, the PR text. No Red Queen code changes.
-- [x] **9.2 CLUSTER CHECK (user, CPU).** PASS 2026-12-29, job 57563306. The settle check under 3.3.1, 3.3.7, 3.7.0 and 3.8.1. Its pass rule is fixed before the run.
+- [x] **9.2 CLUSTER CHECK (user, CPU).** PASS 2026-12-29, job 57563306. The user opened LeRobot PR 5927 the same day. The settle check under 3.3.1, 3.3.7, 3.7.0 and 3.8.1. Its pass rule is fixed before the run.
 
 Posting anything on GitHub needs the user's explicit yes, after 9.2. Result impact: none on our numbers.
 

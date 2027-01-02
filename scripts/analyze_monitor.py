@@ -325,6 +325,14 @@ def matched_time(lengths: np.ndarray, failed: np.ndarray) -> int | None:
     return max(steps, default=None)
 
 
+def unmatched_reason(n_ok: int) -> str:
+    """Why matched_time found no step, over n_ok valid successes."""
+    if not n_ok:
+        return "no valid success"
+    steps = ", ".join(str(s) for s in MATCH_STEPS)
+    return f"no step of {steps} has at least 90% of the {n_ok} valid successes still running"
+
+
 def step_values(episodes: list[dict], t: int, names: list[str]) -> tuple[np.ndarray, np.ndarray]:
     """(which episodes are still running at step t, their running maxima through t, one row per name)."""
     pairs = [values_at([e["series"][name] for e in episodes], t) for name in names]
@@ -421,8 +429,7 @@ def print_headline(episodes: list[dict], failed: np.ndarray, tasks: np.ndarray, 
           "averaged by success-failure pairs")
     print("  It covers only tasks the policy sometimes solves: a stratum without both outcomes has no pair.")
     if t is None:
-        head["why"] = (f"no step of {steps} has at least 90% of the {ok.size} valid successes still running"
-                       if ok.size else "no valid success")
+        head["why"] = unmatched_reason(ok.size)
         print(f"  Matched time: none: {head['why']}. The headline, p and interval are undefined.")
     else:
         print(f"  Matched time: step {t} ({np.sum(ok > t)} of {ok.size} valid successes still running, "
@@ -474,16 +481,22 @@ def score_verdict(name: str, value: float, p: float, interval: tuple, n_with: in
             f"{VERDICT_ALPHA:.5f}), tasks 95% {number(interval[0])}..{number(interval[1])}")
 
 
-def print_verdict(failed: np.ndarray, tasks: np.ndarray, head: dict) -> None:
-    print("\nVERDICT (PLAN T4, 4.4: the first case that applies)")
+def verdict_lines(failed: np.ndarray, tasks: np.ndarray, head: dict) -> list[str]:
+    """PLAN T4 4.4 on one set of episodes, the first case that applies: why no score is judged, or one verdict
+    per score.
+    """
     reason = gate(len(failed), int(np.sum(~failed)), len(np.unique(tasks[~failed])))
     if reason is None and head["t"] is None:
         reason = f"no verdict: {head['why']}"
     if reason:
-        print(f"  {reason}")
-        return
-    for name in SCORES:
-        print("  " + score_verdict(name, *head["scores"][name], head["n_with"], head["n_tasks"]))
+        return [reason]
+    return [score_verdict(name, *head["scores"][name], head["n_with"], head["n_tasks"]) for name in SCORES]
+
+
+def print_verdict(failed: np.ndarray, tasks: np.ndarray, head: dict) -> None:
+    print("\nVERDICT (PLAN T4, 4.4: the first case that applies)")
+    for line in verdict_lines(failed, tasks, head):
+        print(f"  {line}")
 
 
 def main() -> None:

@@ -139,19 +139,115 @@ Python snippets ran here against the test fakes on a file the script wrote.
   (393 of 393 in `configs/task_classification.json`); Camera, Language and Sensor Noise end in `initstate_0`.
 - No RESULTS entry: no logged or reported number changes meaning.
 
-### CLUSTER CHECK T10/10.1 (the map part of step 10.3; not run)
+### CLUSTER CHECK T10/10.1
+
+Superseded: it is parts A, B and D of CLUSTER CHECK T10/10.3 at the end of this file. Do not run an older copy.
+
+## Step 10.2: the analysis applies the rules (base faf8dc5)
+
+### Micro-plan
+
+Files and functions:
+
+- New `scripts/analyze_starts.py`: `load_starts`, `start_of`, `not_full_e1`, printing, `main`.
+- `redqueen/oracle.py`: `dropped_at_start`, `moved_by_reset`, `off_its_table`, `arm_start`, `robot_label` and their
+  constants, beside D-12's.
+- `redqueen/originals.py`: `original_numbers` (base task -> 0-based original task number).
+- Split for sharing, output unchanged: `analyze_lead.py` (`map_rows`, `check_mapped`, `check_task_name`,
+  `load_state` out of `load_map`, `join`, `load_heights`); `analyze_monitor.py` (`verdict_lines` out of
+  `print_verdict`, `unmatched_reason` out of `print_headline`).
+- `tests/test_t10_analyze_starts.py`, IMPLEMENTATION, README, RESULTS.
+
+At risk: I3 (invalid excluded and counted), I4/P10 (scores from load_series only, never the state), I5/P7 (join by
+suite and index; rows and task numbers 0-based), I8 (Wilson and n), P1 (instrument check), P2 (nothing affected,
+all affected, empty group), P8 (short episodes counted and named; nan would read as "not dropped", so it stops),
+I1 (the loop pool is read through splits.load_split only).
+
+§5: no valid episode; one episode; rows 9/10 and 19/20; exactly 5 cm and just past; exactly 3 times; identical
+poses; equidistant; non-finite height, row 0 arm, map value; episode shorter than 20 rows; scenario not in the map;
+map duplicate; object map given by mistake; other task name, width, init_state_id, reset seed; two E2 arms;
+unknown experiment; no affected scenario; every one affected. §7: new quantity; no earlier number changes; no log
+format change.
+
+Worked example: rows are 0-based and row 0 is after the first action. An object at z = 0.90 in row 9 and 0.84 in
+row 19 has max(rows 0..9) - min(rows 0..19) = 0.06 > 0.05: dropped. The same peak in row 10 is outside the window
+of the maximum. z = 0.84 first in row 20 is outside the minimum. Task number: base task "put both the alphabet soup
+and the tomato sauce in the basket" -> 0; registry index 438 is the classification's 1-based id 439. Arm: poses
+reset (0,..) and stored (3,0,..), row 0 (1,0,..): apart 3, nearer 1, 3 >= 3*1: judged, nearest reset.
+
+### Test-first record
+
+Stubs first (rules returning constants, a script that printed nothing): 55 failed, 1 passed, by assertions such as
+`assert [False] == [True]`, `assert 'stored' == 'cannot tell'` and `no line starts with 'INSTRUMENT CHECK'`; four
+were `AttributeError` for `print_arm` and `not_full_e1`, which the stub did not have. The one that passed compared
+two empty outputs; it now also asserts the report is not empty. Three later changes were made test-first as well:
+the timestep row and the two missing Wilson intervals (6 failed, then passed).
+
+Fixture faults found while going green, all in the tests: invented positions tripped the validity gate; one
+defective id is a task 7 scenario; `inconsistency` was constant in the hand-made chunks, so the comparison with
+`analyze_monitor.py` proved nothing for it until each episode got its own.
+
+### Verification (laptop, Tier L)
+
+- Import check from `/`: `.../.worktrees/t10-start-scenes/redqueen/__init__.py`.
+- `PYTHONPATH="$PWD" /opt/anaconda3/bin/python -m pytest -q`: 888 passed in 90 s (56 new, 1 new case in
+  `test_t6_originals.py`).
+- ruff §11.6 and `py_compile` on the seven Python files: clean. No `.sh` or `.sbatch` changed.
+- `analyze_monitor.py`, `analyze_lead.py`, `analyze_time.py` at faf8dc5 and now, on one hand-made log: identical
+  output (`analyze_time.py` stops on that fixture both times, the same way but for file paths).
+- CLUSTER CHECK T10/10.3: its shell blocks pass `bash -n`; part C's job body and paste-back commands ran here on
+  hand-made logs (first run status 0; a second run 1, no report overwritten). Parts A, B and D reuse 10.1's
+  Python snippets unchanged but for one `MUJOCO_GL=$GL`.
+
+### Mutants (scratch copy outside the worktree): 29 of 29 caught by `tests/test_t10_analyze_starts.py`
+
+Peak window to row 10 and to row 8; low window to row 20 and to row 9; drop `>=`; moved `>=`; off table `<=` and
+at row 18; arm ratio reversed, `>` for `>=`, identical-pose guard removed, poses swapped; 150 and 95% boundaries
+excluded; goal objects only; join by position; short episode judged on its rows; arm and moved read from row 1;
+instrument check over every family, every task, or failing E2 logs; "without" keeping everything; full E1 as any
+subset of the pool or without the mark; a label despite a failed instrument; success pooled over tasks;
+`init_state_id` and map values unchecked. "Moved read from row 1" survived at first (the fixture's sideways shift
+lasted every row) and is caught since the fixture changed.
+
+### Decisions a later builder or the reviewer must know
+
+- The drop rule is implemented as worded, so it also counts an object raised by more than 5 cm within rows 0 to 9.
+  The output and IMPLEMENTATION say so.
+- A short episode is not judged for a drop or off-table; "moved" and the arm use row 0 alone and are judged. It is
+  not affected, so it stays in "without the affected".
+- "Full E1 run": every row, invalid ones included, marked `E1`, and the scenarios exactly the 663 usable ones.
+- A failed instrument check prints the whole report, withholds the label and exits 1; only `E1`-marked logs.
+- The with/without table also prints the timestep baseline (I4).
+- The analysis also stops when `init_state_id` or `eval_seed` differs from what the map was made with.
+- The set without the affected scenarios will likely hold under 597 episodes, so E1's own code then says
+  "pipeline check", not a per-score verdict. Headline, interval and p are printed all the same.
+- No `!!` label in RESULTS: new quantities, no earlier number changes, no log field changes.
+
+### UNVERIFIED (CLUSTER CHECK T10/10.3 covers each)
+
+- The cluster's `e1_full` rows are marked `E1` and `t3_full`'s `E2` with `arm`, both with `eval_seed` 1000 and
+  `init_state_id` 0 (read from the job scripts and RESULTS, not from the logs).
+- Everything in 10.1's list; the run lengths of parts A to C.
+
+## CLUSTER CHECK T10/10.3 (the whole of step 10.3; not run)
 
 ```
-CLUSTER CHECK T10/10.1
-PURPOSE: map_starts.py runs on the real LeRobot and LIBERO-plus: LeRobot's loader gives the stored states, the
-  object columns are right in the simulator, the columns of the arm joints found by name are exactly those that
-  move the gripper, and the build used here gives each variant the reset pose the rollouts' build gives it. No
-  start result is read: nothing below compares a logged row with a pose or a stored position.
-BEFORE: the cluster clone must be on branch rq-t10-start-scenes at the T10/10.1 commit (not committed or pushed
-  when this was written). Run everything from the repo root, with RQ_ROOT exported. Put your account for <acct>.
-    git fetch origin && git checkout rq-t10-start-scenes && git log --oneline -1
+CLUSTER CHECK T10/10.3
+PURPOSE: (A, B) map_starts.py runs on the real LeRobot and LIBERO-plus and its columns are proven; (C) the start
+  scenes of E1 and of each E2 arm, by D-14's rules. All of A, B and C is CPU only, with no policy and no new
+  rollout. D is OPTIONAL and needs rendering (probably a GPU, which has not been approved): do not run it
+  unless B's part (a) calls for it.
+ORDER: A, then B, then C. Stop at the first FAIL. A FINDING is a result, not a fault: paste it back and go on,
+  except where it says otherwise.
+BEFORE (the branch is assumed pushed), from the repo root of the cluster clone, with RQ_ROOT exported:
+    git fetch origin && git checkout rq-t10-start-scenes && git pull --ff-only origin rq-t10-start-scenes
+    git log --oneline -3
+    git status --short
+  The top line is the T10/10.2 commit; no tracked file is changed. Put your account for <acct>.
 
-COMMAND, PART 1 (trial, the 16 scenarios of e1_prove). Paste the whole block; lines start at the left margin.
+===== A. Trial map on the 16 scenarios of e1_prove. No start result is read from it. =====
+
+COMMAND. Paste the whole block; lines start at the left margin.
 sbatch --account=<acct> --partition=hpg-default --cpus-per-task=4 --mem=16G --time=01:00:00 --job-name=rq-starts --output=starts-e1_prove-%j.out <<'EOF'
 #!/bin/bash
 unset PYTHONPATH   # no MuJoCo from the T9 folders; env.sh sets what is needed
@@ -167,28 +263,9 @@ echo "MUJOCO_GL used: $GL"
 MUJOCO_GL=$GL python scripts/hpc/map_starts.py "$RQ_OUT/rollouts/e1_prove" --out "$RQ_OUT/maps/e1_prove_starts.jsonl"
 EOF
 
-COMMAND, PART 2 (all 663 of e1_full): only after part 1 passes. Paste the whole block.
-sbatch --account=<acct> --partition=hpg-default --cpus-per-task=4 --mem=16G --time=03:00:00 --job-name=rq-starts --output=starts-e1_full-%j.out <<'EOF'
-#!/bin/bash
-unset PYTHONPATH   # no MuJoCo from the T9 folders; env.sh sets what is needed
-export RQ_OFFLINE=1; source scripts/hpc/env.sh || exit 1
-echo "repo $(git rev-parse --short HEAD) lerobot $(git -C "$RQ_SRC/lerobot" rev-parse --short HEAD) libero-plus $(git -C "$RQ_SRC/LIBERO-plus" rev-parse --short HEAD)"
-GL=
-for g in egl disabled; do
-  if MUJOCO_GL=$g python -c "from libero.libero.envs.env_wrapper import ControlEnv"; then GL=$g; break; fi
-  echo "MUJOCO_GL=$g: the simulator import failed (error above)"
-done
-if [ -z "$GL" ]; then echo "neither egl nor disabled can import the simulator: map script not run"; exit 1; fi
-echo "MUJOCO_GL used: $GL"
-MUJOCO_GL=$GL python scripts/hpc/map_starts.py "$RQ_OUT/rollouts/e1_full" --out "$RQ_OUT/maps/e1_full_starts.jsonl"
-EOF
-
-RUN LENGTH: no policy. UNVERIFIED estimate: part 1 a few minutes; part 2 30 to 90 minutes (T5's map of the same
-  scenes took 25 minutes; this builds each scene about twice and nudges each state column once).
-
-CHECKS after each part (NAME is e1_prove or e1_full, F the job's output file):
+CHECKS, when the job has ended (F is its output file):
 unset PYTHONPATH; export RQ_OFFLINE=1; source scripts/hpc/env.sh
-NAME=e1_prove; F=starts-$NAME-<jobid>.out; M="$RQ_OUT/maps/${NAME}_starts.jsonl"
+NAME=e1_prove; F=starts-e1_prove-<jobid>.out; M="$RQ_OUT/maps/e1_prove_starts.jsonl"
 sacct -j <jobid> --format=JobID,State,ExitCode,Elapsed,MaxRSS
 grep -E '^(repo |MUJOCO_GL used|MuJoCo |invalid episodes)' $F
 grep -E '^(replayed |arm columns proven|goal agrees|scenarios with no|objects without|mapped )' $F
@@ -207,9 +284,72 @@ print(f"T5 map {len(old)} scenarios, start map {len(new)}; goal objects, columns
       f"differ: {len(diff)}", diff[:10])
 PY
 
-AFTER PART 2 ONLY, three more. Run the CHECKS lines first (they set the environment and M).
+RUN LENGTH: UNVERIFIED estimate, a few minutes.
+PASS IF:
+  - sacct COMPLETED 0:0; "invalid episodes, excluded: 0"; repo at the T10/10.2 commit, lerobot e581c1d,
+    libero-plus 4976dc3
+  - "MUJOCO_GL used: egl" or "disabled"; "MuJoCo 3.8.1; stored start states from lerobot.<...>.get_task_init_states"
+  - "replayed N positions of logged states and M of stored states, all within 0.1 mm", N > 0 and M > 0
+  - "arm columns proven in K of K scenarios (...): in each, exactly the seven of the joints by name move the
+    gripper", K the number mapped
+  - "goal agrees with raw_success on k/n" with k/n >= 0.99
+  - "scenarios with no movable object: 0"
+  - one arm_joints line, naming robot0_joint1 to robot0_joint7; the arm_columns counts add to the number mapped
+  - "goal objects, columns, table tops or widths that differ: 0" (against T5's proven object map)
+  - "objects without a free joint, left out: 0". If it is not 0, paste the line: it passes only if every name is
+    something a gripper could not pick up or knock over
+  - "mapped 16 of 16", and wc -l gives 16
+FAIL IF:
+  - any of: "position mismatch", "arm column mismatch", "non-finite", "columns and this model's has",
+    "stored start state", "init_state_id", "arm joints", "single-angle joint", "no eval_seed",
+    "cannot be imported", "has no free joint", "in this install", "FAIL: the goal agrees",
+    "neither egl nor disabled", or a traceback after the "MUJOCO_GL used:" line (one before it is from a setting
+    the probe rejected); or a map file after a failed job
+  - any PASS IF line is missing or differs
+PASTE BACK: the output of every CHECKS command; on a failed job, the last 30 lines of its output file.
 
-(a) INSTRUMENT CHECK (reads the new file alone, not the log):
+===== B. Full map on the 663 scenarios of e1_full. Only after A passes. =====
+
+COMMAND. Paste the whole block.
+sbatch --account=<acct> --partition=hpg-default --cpus-per-task=4 --mem=16G --time=03:00:00 --job-name=rq-starts --output=starts-e1_full-%j.out <<'EOF'
+#!/bin/bash
+unset PYTHONPATH   # no MuJoCo from the T9 folders; env.sh sets what is needed
+export RQ_OFFLINE=1; source scripts/hpc/env.sh || exit 1
+echo "repo $(git rev-parse --short HEAD) lerobot $(git -C "$RQ_SRC/lerobot" rev-parse --short HEAD) libero-plus $(git -C "$RQ_SRC/LIBERO-plus" rev-parse --short HEAD)"
+GL=
+for g in egl disabled; do
+  if MUJOCO_GL=$g python -c "from libero.libero.envs.env_wrapper import ControlEnv"; then GL=$g; break; fi
+  echo "MUJOCO_GL=$g: the simulator import failed (error above)"
+done
+if [ -z "$GL" ]; then echo "neither egl nor disabled can import the simulator: map script not run"; exit 1; fi
+echo "MUJOCO_GL used: $GL"
+MUJOCO_GL=$GL python scripts/hpc/map_starts.py "$RQ_OUT/rollouts/e1_full" --out "$RQ_OUT/maps/e1_full_starts.jsonl"
+EOF
+
+CHECKS, when the job has ended:
+unset PYTHONPATH; export RQ_OFFLINE=1; source scripts/hpc/env.sh
+NAME=e1_full; F=starts-e1_full-<jobid>.out; M="$RQ_OUT/maps/e1_full_starts.jsonl"
+sacct -j <jobid> --format=JobID,State,ExitCode,Elapsed,MaxRSS
+grep -E '^(repo |MUJOCO_GL used|MuJoCo |invalid episodes)' $F
+grep -E '^(replayed |arm columns proven|goal agrees|scenarios with no|objects without|mapped )' $F
+grep -c 'goal disagrees' $F
+wc -l "$M"
+grep -o '"arm_joints": \[[^]]*\]' "$M" | sort | uniq -c
+grep -o '"arm_columns": \[[^]]*\]' "$M" | sort | uniq -c
+grep -c '"name": "ketchup_1"' "$M"
+python - "$RQ_OUT/maps/${NAME}_objects.jsonl" "$M" <<'PY'
+import json, sys
+old, new = ({(r["suite"], r["task_index"]): r for r in map(json.loads, open(p))} for p in sys.argv[1:])
+goal = lambda r, every: {o["name"]: (o["column"], o["table_top"]) for o in r["objects"] if every or o["in_goal"]}
+diff = [k for k in new if k not in old or old[k]["state_width"] != new[k]["state_width"]
+        or goal(old[k], True) != goal(new[k], False)]
+print(f"T5 map {len(old)} scenarios, start map {len(new)}; goal objects, columns, table tops or widths that "
+      f"differ: {len(diff)}", diff[:10])
+PY
+
+Then two more (run the CHECKS lines first: they set the environment and M).
+
+(a) The reset pose, Robot Initial States against the others (reads the new file alone, not the log):
 python - "$M" <<'PY'
 import json, re, sys
 import numpy as np
@@ -224,9 +364,9 @@ for label, want in (("Robot Initial States", True), ("all other families", False
           f"median {np.median(d):.3f}, max {max(d):.3f}")
 PY
 
-(b) FREE-JOINT CHECK (does a scene hold a free object the file does not list; one scene per scene and object
-count). Put the MUJOCO_GL the job printed:
-MUJOCO_GL=<egl or disabled> python - "$M" <<'PY'
+(b) Does a scene hold a free object the file does not list (one scene per scene and object count):
+GL=$(grep '^MUJOCO_GL used:' starts-e1_full-<jobid>.out | awk '{print $3}')
+MUJOCO_GL=$GL python - "$M" <<'PY'
 import json, re, sys
 sys.path.insert(0, "scripts/hpc")
 import map_objects
@@ -244,11 +384,114 @@ for r in rows.values():
 print(f"free joints against listed objects: {len(rows)} scenes built, {differ} differ")
 PY
 
-(c) RESET CHECK (the build used here against the rollouts' build, on three Robot variants and a plain variant of
-the same scenes). It needs rendering. If it fails on the CPU node for lack of an OpenGL context, run it in a short
-GPU session, after repeating the first two CHECKS lines there:
-srun --account=<acct> --partition=<gpu partition> --gpus=1 --cpus-per-task=4 --mem=16G --time=00:15:00 --pty bash
-The check:
+RUN LENGTH: UNVERIFIED estimate, 30 to 90 minutes (T5's map of the same scenes took 25 minutes; this builds
+  each scene about twice and nudges each state column once).
+PASS IF:
+  - sacct COMPLETED 0:0; "invalid episodes, excluded: 0"; repo at the T10/10.2 commit, lerobot e581c1d,
+    libero-plus 4976dc3
+  - "MUJOCO_GL used: egl" or "disabled"; "MuJoCo 3.8.1; stored start states from lerobot.<...>.get_task_init_states"
+  - "replayed N positions of logged states and M of stored states, all within 0.1 mm", N > 0 and M > 0
+  - "arm columns proven in K of K scenarios (...): in each, exactly the seven of the joints by name move the
+    gripper", K the number mapped
+  - "goal agrees with raw_success on k/n" with k/n >= 0.99
+  - "scenarios with no movable object: 0"
+  - one arm_joints line, naming robot0_joint1 to robot0_joint7; the arm_columns counts add to the number mapped
+  - "goal objects, columns, table tops or widths that differ: 0" (against T5's proven object map)
+  - "objects without a free joint, left out: 0". If it is not 0, paste the line: it passes only if every name is
+    something a gripper could not pick up or knock over
+  - "mapped 663 of 663", and wc -l gives 663
+  - the ketchup_1 count is above 0, so objects no goal names are in the file
+  - (a): "Robot Initial States: 208 rows", "all other families: 455 rows"
+  - (b): "free joints against listed objects: <n> scenes built, 0 differ"
+FAIL IF:
+  - anything listed under A's FAIL IF, or (b) prints "DIFFER"
+  - any PASS IF line is missing or differs
+FINDING (paste it back):
+  - the ketchup_1 count. T9 saw ketchup_1 in the scenes of LIBERO-10 tasks 0, 1 and 7, which have 160 variants;
+    a lower count means some variants do not hold it
+  - (a): if the two groups look alike (the Robot median not above the others' max), the build used here gives the
+    Robot variants no other reset pose. Paste it back before C: D tells whether the rollouts' own build differs.
+    If instead the Robot group stands apart, D is not needed
+PASTE BACK: the output of every CHECKS command and of (a) and (b).
+
+===== C. The analysis: e1_full, then each arm of t3_full, with the map of B. Only after B passes. =====
+
+COMMAND. Paste the whole block. It writes three reports and never overwrites one.
+sbatch --account=<acct> --partition=hpg-default --cpus-per-task=4 --mem=16G --time=01:00:00 --job-name=rq-starts-an --output=starts-analysis-%j.out <<'EOF'
+#!/bin/bash
+unset PYTHONPATH
+export RQ_OFFLINE=1; source scripts/hpc/env.sh || exit 1
+echo "repo $(git rev-parse --short HEAD)"
+git status --short
+set -C   # never overwrite a report
+M="$RQ_OUT/maps/e1_full_starts.jsonl"
+status=0
+run() {
+  python scripts/analyze_starts.py "$2" --map "$M" > "$RQ_OUT/starts_$1.txt"
+  rc=$?
+  echo "$1: exit $rc"
+  [ "$rc" = 0 ] || status=1
+}
+run e1_full "$RQ_OUT/rollouts/e1_full"
+run t3_uniform "$RQ_OUT/search/t3_full/uniform"
+run t3_adversary "$RQ_OUT/search/t3_full/adversary"
+exit $status
+EOF
+
+CHECKS, when the job has ended:
+unset PYTHONPATH; export RQ_OFFLINE=1; source scripts/hpc/env.sh
+sacct -j <jobid> --format=JobID,State,ExitCode,Elapsed,MaxRSS
+cat starts-analysis-<jobid>.out
+for R in e1_full t3_uniform t3_adversary; do
+  F="$RQ_OUT/starts_$R.txt"; echo "===== $R"
+  sed -n '1,/^Each affected scenario/p' "$F"
+  echo "--- affected objects: scenarios per object name"
+  grep -E '^    [A-Za-z0-9_]+ \((not )?named by the goal\): height' "$F" | awk '{print $1}' | sort | uniq -c
+  echo "--- moved and off the table: the count lines"
+  grep -A1 -E '^(Moved by the reset|Off its table)' "$F"
+  sed -n '/^Stable success within/,$p' "$F"
+done
+
+RUN LENGTH: no simulator. UNVERIFIED estimate, a few minutes (663 logs read; 20,000 shuffles, twice).
+PASS IF:
+  - sacct COMPLETED 0:0; repo at the T10/10.2 commit; "e1_full: exit 0", "t3_uniform: exit 0",
+    "t3_adversary: exit 0"
+  - e1_full: "663 valid episodes: 538 failed, 125 succeeded"; "invalid episodes, excluded: 0"; "MuJoCo of the
+    map run: 3.8.1"; "map rows with no valid episode in this log, not analysed: 0"
+  - e1_full, instrument check: "affected: k/48" with k above 0
+  - e1_full: "judged J of the 208 Robot Initial States scenarios" and one "Robot Initial States label:" line
+  - e1_full, "all scenarios" reproduces E1 (RESULTS 2026-12-26): "matched time: step 150"; "from 8 of 10 base
+    tasks"; headline, p, interval: inconsistency 0.622, 0.00095, 0.559..0.698; disagreement 0.563, 0.08405,
+    0.448..0.687; feature_drift 0.453, 0.20244, 0.363..0.560
+  - t3_uniform: "200 valid episodes: 165 failed, 35 succeeded"; "map rows ... not analysed: 463"; "of the 68
+    Robot Initial States scenarios"; "E2 arm uniform:"
+  - t3_adversary: "200 valid episodes: 187 failed, 13 succeeded"; "map rows ... not analysed: 463"; "of the 54
+    Robot Initial States scenarios"; "E2 arm adversary:"
+  - each arm: "no label verdict: this is not the full E1 run: its rows' experiment is E2, not E1"
+FAIL IF:
+  - any exit is not 0, or a traceback
+  - "INSTRUMENT CHECK FAILED" (the rule, the map or the assumed MuJoCo version is wrong: report nothing)
+  - a stop message: "not in the map", "another task name", "init_state_id", "eval_seed", "columns and the map's
+    row", "need one per step", "non-finite", "appears twice"
+  - a count or an "all scenarios" number differs from the above (the analysis is not reading the same run or does
+    not reproduce E1)
+  - a report already existed, so none was written
+FINDING, whatever it says (these are the results, D-14):
+  - how many scenarios are affected, by task, family and object; moved; off their table; the success rates
+  - the arm counts and the label reading: false, holds or not settled. If not settled, the list goes to the user
+  - E1 without the affected scenarios, and whether a score's p crosses 0.01667. That set probably holds fewer
+    than 597 episodes, so E1's verdict code then says "pipeline check": that is expected, not a fault
+PASTE BACK: everything the CHECKS commands print. Keep the three reports; they are the record.
+
+===== D. OPTIONAL: the build used here against the rollouts' build. Not part of the PASS of A to C. =====
+
+Needed only if Robot variants reset to the same arm pose as the other families (B's part (a)). It builds three
+Robot variants and a plain variant of the same scenes with both ControlEnv and LeRobot's OffScreenRenderEnv. It
+needs rendering: probably a short GPU session, which the user has not approved. Ask first.
+    srun --account=<acct> --partition=<gpu partition> --gpus=1 --cpus-per-task=4 --mem=16G --time=00:15:00 --pty bash
+In it:
+unset PYTHONPATH; export RQ_OFFLINE=1; source scripts/hpc/env.sh
+M="$RQ_OUT/maps/e1_full_starts.jsonl"
 MUJOCO_GL=egl python - "$M" <<'PY'
 import json, os, re, sys
 import numpy as np
@@ -280,43 +523,16 @@ for s in sorted({scene(r) for r in rows if posed(r)})[:3]:
 PY
 grep -n -i -E "initstate|robot" "$RQ_SRC/LIBERO-plus/libero/libero/envs/env_wrapper.py"
 
-PASS IF (both parts):
-  - sacct COMPLETED 0:0; "invalid episodes, excluded: 0"; repo at the 10.1 commit, lerobot e581c1d, libero-plus 4976dc3
-  - "MUJOCO_GL used: egl" or "disabled"; "MuJoCo 3.8.1; stored start states from lerobot.<...>.get_task_init_states"
-  - "replayed N positions of logged states and M of stored states, all within 0.1 mm", N > 0 and M > 0
-  - "arm columns proven in K of K scenarios (...): in each, exactly the seven of the joints by name move the
-    gripper", K the number mapped
-  - "goal agrees with raw_success on k/n" with k/n >= 0.99
-  - "scenarios with no movable object: 0"
-  - "mapped 16 of 16" (part 1) or "mapped 663 of 663" (part 2), and wc -l gives the same number
-  - one arm_joints line, naming robot0_joint1 to robot0_joint7; the arm_columns counts add to the number mapped
-  - "goal objects, columns, table tops or widths that differ: 0" (against T5's proven object map)
-  - part 2: the ketchup_1 count is at least 160 (the variants of libero_10 tasks 0, 1 and 7; T9 saw ketchup_1 in all
-    three scenes), so objects no goal names are in the file
-  - part 2: "Robot Initial States: 208 rows", "all other families: 455 rows"
-  - part 2: "free joints against listed objects: <n> scenes built, 0 differ"
-  - part 2, reset check, for both builds on every scenario: "same seed again differs by" under 1e-6 (the seed
-    repeats the reset noise), "the file's arm_after_reset by" under 1e-6, and both builds name the same robot
-  - "objects without a free joint, left out: 0". If it is not 0, paste the line: it passes only if every name is
-    something a gripper could not pick up or knock over
+PASS IF (D alone), for both builds on every scenario:
+  - "same seed again differs by" under 1e-6 (the seed repeats the reset noise), "the file's arm_after_reset by"
+    under 1e-6, and both builds name the same robot and give the same pose
 FAIL IF:
-  - any of: "position mismatch", "arm column mismatch", "non-finite", "columns and this model's has",
-    "stored start state", "init_state_id", "arm joints", "single-angle joint", "no eval_seed",
-    "cannot be imported", "has no free joint", "in this install", "FAIL: the goal agrees",
-    "neither egl nor disabled", or a traceback after the "MUJOCO_GL used:" line (one before it is from a setting the
-    probe rejected); or a map file after a failed job
-  - reset check: ControlEnv and OffScreenRenderEnv give different poses or robots for the same scenario (the build
-    used here is not the rollouts'; if OffScreenRenderEnv poses a Robot variant and ControlEnv does not, this build
-    loses the pose). Do not go on to the analysis
-  - reset check: "the file's arm_after_reset by" or "same seed again differs by" is 1e-6 or more
-  - any PASS IF line is missing or differs
-FINDING, NOT A FAIL (paste it back before the analysis):
-  - the two groups of the instrument check look alike (Robot median not above the others' max), and in the reset
-    check both builds agree and give each Robot variant the plain variant's pose (to within the reset noise, the
-    size of "next seed by"): the rollouts' own environment applies no perturbed pose. That is a result about the
-    Robot Initial States label, not a fault in the script. D-14 would then likely call those scenarios "cannot
-    tell", so how to report it is a decision to take before step 10.3's analysis
+  - the two builds give different poses or robots for one scenario (the map was not built as the rollouts built
+    their scenes; then C's arm section cannot be used), or one of the two differences is 1e-6 or more
+FINDING:
+  - both builds agree and give each Robot variant the plain variant's pose (to within the size of "next seed
+    by"): the rollouts' own environment applies no perturbed pose. That is a result about the Robot Initial
+    States label
   - "next seed by" is 0: the reset adds no noise, and the seed does not matter
-PASTE BACK: the output of every CHECKS command, and after part 2 also of (a), (b), (c) and the grep. On a failed
-  job, the last 30 lines of the job's output file.
+PASTE BACK: all of its output.
 ```

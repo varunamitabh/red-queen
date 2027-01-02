@@ -584,6 +584,7 @@ def assert_refused(done):
 
 @pytest.mark.parametrize("name,extra", [("summarize_rollouts.py", ()), ("analyze_monitor.py", ()),
                                         ("analyze_time.py", ()), ("analyze_lead.py", ("--map", "MAP")),
+                                        ("analyze_starts.py", ("--map", "MAP")),
                                         ("hpc/map_objects.py", ("--out", "OUT")),
                                         ("hpc/map_starts.py", ("--out", "OUT"))])
 def test_the_scripts_that_read_a_rollout_directory_refuse_it(tmp_path, name, extra):

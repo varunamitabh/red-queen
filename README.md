@@ -146,6 +146,7 @@ python scripts/summarize_rollouts.py <run dir>  # success by family and level
 python scripts/analyze_monitor.py <run dir>     # E1: headline AUROC and verdict, baselines, held-out alarm
 python scripts/analyze_time.py <run dir>        # E1: stalled failures, warning before step 350, elapsed time
 python scripts/analyze_lead.py <run dir> --map <map file>  # E1: lead time and recovery time
+python scripts/analyze_starts.py <run dir> --map <start map>  # E1, or one E2 arm: did the scenes start as labelled?
 python scripts/analyze_search.py <search dir>  # E2: adversary lift over uniform sampling
 ```
 
@@ -176,6 +177,15 @@ Lead time needs to know which columns of the logged state hold each scenario's g
 ```bash
 python scripts/hpc/map_objects.py $RQ_OUT/rollouts/e1_full --out $RQ_OUT/maps/e1_full_objects.jsonl
 python scripts/analyze_lead.py $RQ_OUT/rollouts/e1_full --map $RQ_OUT/maps/e1_full_objects.jsonl
+```
+
+The start-scene check asks whether objects dropped at the reset and which pose the arm started in (rules fixed before the run, PLAN T10). On a cluster node (LIBERO-plus and LeRobot, no GPU) build the start map once, then analyse the E1 run and each E2 arm with it; neither needs new rollouts:
+
+```bash
+python scripts/hpc/map_starts.py $RQ_OUT/rollouts/e1_full --out $RQ_OUT/maps/e1_full_starts.jsonl
+python scripts/analyze_starts.py $RQ_OUT/rollouts/e1_full --map $RQ_OUT/maps/e1_full_starts.jsonl
+python scripts/analyze_starts.py $RQ_OUT/search/t3_full/uniform --map $RQ_OUT/maps/e1_full_starts.jsonl
+python scripts/analyze_starts.py $RQ_OUT/search/t3_full/adversary --map $RQ_OUT/maps/e1_full_starts.jsonl
 ```
 
 `analyze_time.py` only describes; nothing it prints is part of the E1 verdict. The K=1 log is for elapsed time, not for the monitor. A search run has two arms that can share scenarios, so give it one arm's directory at a time.

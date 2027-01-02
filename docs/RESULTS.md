@@ -2,6 +2,12 @@
 
 A dated record of every run that produced a number, newest first. Each entry says what was run, what came out, and what changed because of it. Small runs are marked as such; 20 episodes give wide intervals.
 
+## 2026-12-29: Code change: the start scenes can be checked (no run yet)
+
+`scripts/hpc/map_starts.py` (T10/10.1) records what each logged scenario starts from, and `scripts/analyze_starts.py` (T10/10.2) applies D-14's rules to it: which scenarios have an object that dropped in the first second, which pose the arm started in, D-11's headline with and without the affected scenarios (description only), and for an E2 arm the affected scenarios and their failures. The rules are in `redqueen/oracle.py`.
+
+These are new quantities, so neither `!!` label applies: no earlier number changes meaning, the E1 verdict (D-11) and E2's lift are untouched, and no log field changes. **Nothing has been measured:** both scripts have only run on hand-made logs and fakes. The runs are CLUSTER CHECK T10/10.3.
+
 ## 2026-12-28: E0, the unperturbed tasks: 66.0%, below the paper and in line with a user report for this checkpoint, not settled
 
 **Run.** CLUSTER CHECK T6/6.4, `scripts/hpc/e0.sbatch` at `1c4c85f` (branch `rq-t6-e0`, not merged into `main` when this was written), job 57365482, 8 array tasks on NVIDIA B200, 12.0 GPU-hours. Logs `$RQ_OUT/e0/e0`, report `$RQ_OUT/e0/analyze_e0.txt`. LeRobot `e581c1d`, LIBERO-plus `4976dc3`, MuJoCo 3.8.1 (read 2026-12-27), no tracked file changed. Checkpoint `HuggingFaceVLA/smolvla_libero`, sha256 `71d9563c...`.

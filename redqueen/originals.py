@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from redqueen.language import clean_instruction
+from redqueen.language import base_task, clean_instruction
 
 # Stock LIBERO's order (Lifelong-Robot-Learning/LIBERO, libero_suite_task_map.py), so index i is stock task i.
 # Written out because LIBERO-plus's task folders also hold "<name> copy.bddl" files.
@@ -82,3 +82,10 @@ def refuse_original_tasks(rows: list[dict], where: object) -> None:
                 f"{where}: {row.get('suite')} task_index {row.get('task_index')} is one of the original LIBERO tasks "
                 "(original_tasks), not a LIBERO-plus variant: this script looks rows up as variants and would "
                 "mislabel them")
+
+
+def original_numbers(suite: str = "libero_10") -> dict[str, int]:
+    """{base task (language.base_task): 0-based number of the original LIBERO task}, so that a variant can be
+    named by the number of the task it was made from.
+    """
+    return {base_task(name): i for i, name in enumerate(ORIGINAL_TASKS[suite])}

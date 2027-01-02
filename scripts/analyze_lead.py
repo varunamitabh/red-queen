@@ -23,6 +23,7 @@ map's, a log without one state per step, or a non-finite goal object height.
 """
 import argparse
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -40,14 +41,22 @@ def label(key: tuple[str, int]) -> str:
     return f"{key[0]} task_index {key[1]}"
 
 
-def load_map(path: Path) -> dict[tuple[str, int], dict]:
-    """The map's rows by (suite, 0-based index). Every row is checked, logged or not."""
-    rows = {}
+def map_rows(path: Path) -> Iterator[tuple[tuple[str, int], dict]]:
+    """A map file's rows with their (suite, 0-based index). A scenario twice stops."""
+    seen = set()
     for line in path.read_text().splitlines():
         row = json.loads(line)
         key = (row["suite"], row["task_index"])
-        if key in rows:
+        if key in seen:
             raise SystemExit(f"{path}: {label(key)} appears twice")
+        seen.add(key)
+        yield key, row
+
+
+def load_map(path: Path) -> dict[tuple[str, int], dict]:
+    """The map's rows by (suite, 0-based index). Every row is checked, logged or not."""
+    rows = {}
+    for key, row in map_rows(path):
         for o in row["objects"]:
             if not isinstance(o.get("off_at_start"), bool):
                 raise SystemExit(f"{path}: {label(key)}: {o['name']} has no off_at_start that is true or "
@@ -58,8 +67,8 @@ def load_map(path: Path) -> dict[tuple[str, int], dict]:
     return rows
 
 
-def load_heights(path: Path, entry: dict, n_steps: int) -> np.ndarray:
-    """(steps, goal objects): each goal object's logged height after every step."""
+def load_state(path: Path, entry: dict, n_steps: int) -> np.ndarray:
+    """The episode's logged state, one row per step, of the width the map's row for its scenario says."""
     with np.load(path) as z:
         state = z["state"]
     if state.ndim != 2 or len(state) != n_steps:  # a state read that failed would shift every later row
@@ -67,6 +76,12 @@ def load_heights(path: Path, entry: dict, n_steps: int) -> np.ndarray:
     if state.shape[1] != entry["state_width"]:
         raise SystemExit(f"{path}: the logged state has {state.shape[1]} columns and the map's row for "
                          f"{label((entry['suite'], entry['task_index']))} says {entry['state_width']}")
+    return state
+
+
+def load_heights(path: Path, entry: dict, n_steps: int) -> np.ndarray:
+    """(steps, goal objects): each goal object's logged height after every step."""
+    state = load_state(path, entry, n_steps)
     heights = state[:, [o["column"] + 2 for o in entry["objects"]]].astype(np.float64)
     bad = np.argwhere(~np.isfinite(heights))
     if len(bad):
@@ -75,19 +90,27 @@ def load_heights(path: Path, entry: dict, n_steps: int) -> np.ndarray:
     return heights
 
 
+def check_mapped(keys: list[tuple[str, int]], entries: dict) -> None:
+    missing = [label(k) for k in keys if k not in entries]
+    if missing:
+        raise SystemExit(f"{len(missing)} logged scenario(s) not in the map: {', '.join(missing)}")
+
+
+def check_task_name(key: tuple[str, int], row: dict, entry: dict) -> None:
+    if row["task_name"] != entry["task_name"]:
+        raise SystemExit(f"{label(key)}: the map has another task name ({entry['task_name']!r}) than "
+                         f"the log ({row['task_name']!r})")
+
+
 def join(root: Path, episodes: list[dict], entries: dict) -> list[dict]:
     """One record per episode, in the order of `episodes`, its map row matched by (suite, index) (I5)."""
     paths = {(row["suite"], row["task_index"]): path for _, row, path in valid_rows(root)[0]}
     keys = [(e["row"]["suite"], e["row"]["task_index"]) for e in episodes]
-    missing = [label(k) for k in keys if k not in entries]
-    if missing:
-        raise SystemExit(f"{len(missing)} logged scenario(s) not in the map: {', '.join(missing)}")
+    check_mapped(keys, entries)
     records = []
     for i, (key, e) in enumerate(zip(keys, episodes, strict=True)):
         row, entry = e["row"], entries[key]
-        if row["task_name"] != entry["task_name"]:
-            raise SystemExit(f"{label(key)}: the map has another task name ({entry['task_name']!r}) than "
-                             f"the log ({row['task_name']!r})")
+        check_task_name(key, row, entry)
         heights = load_heights(paths[key], entry, len(e["series"]["timestep"]))
         tops = np.array([o["table_top"] for o in entry["objects"]], dtype=float)
         records.append({"i": i, "key": key, "name": row["task_name"], "failed": not row["success"],
